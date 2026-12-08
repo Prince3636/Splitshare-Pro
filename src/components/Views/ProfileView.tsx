@@ -1039,9 +1039,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="Currency & Regional Settings"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in"
         >
-          <div className="w-full max-w-sm bg-white rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl animate-in slide-in-from-bottom-6 duration-200">
+          <div className="w-full max-w-sm bg-white rounded-3xl p-5 space-y-4 shadow-2xl max-h-[85dvh] overflow-y-auto animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -1145,9 +1145,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="Data & Security Controls"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in"
         >
-          <div className="w-full max-w-sm bg-white rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl animate-in slide-in-from-bottom-6 duration-200">
+          <div className="w-full max-w-sm bg-white rounded-3xl p-5 space-y-4 shadow-2xl max-h-[85dvh] overflow-y-auto animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
@@ -1155,7 +1155,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-slate-900">Data & Security</h3>
-                  <p className="text-[10px] text-slate-500">Device storage & account safety</p>
+                  <p className="text-[10px] text-slate-500">Storage & account</p>
                 </div>
               </div>
               <button
@@ -1172,9 +1172,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
               <div className="flex items-start justify-between">
                 <div>
-                  <h4 className="text-xs font-bold text-slate-800">Clear Local Offline Cache</h4>
+                  <h4 className="text-xs font-bold text-slate-800">Clear Cache</h4>
                   <p className="text-[10px] text-slate-500 mt-0.5">
-                    Deletes temporary cached items on this device without deleting your server data.
+                    Clears saved data on this phone. Cloud data stays safe.
                   </p>
                 </div>
               </div>
@@ -1182,21 +1182,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 type="button"
                 onClick={async () => {
                   const confirmed = await showConfirm({
-                    title: 'Clear Local Cache?',
-                    message: 'Clear local offline cache on this device? Your cloud data will sync on next refresh.',
+                    title: 'Clear Cache?',
+                    message: 'Clear saved data on this phone? Cloud data stays safe.',
                     confirmLabel: 'Clear Cache',
                     danger: true,
                   });
                   if (confirmed) {
                     onClearAllData();
                     setShowSecurityModal(false);
-                    showToast('Local cache cleared.', 'info');
+                    showToast('Cache cleared.', 'info');
                   }
                 }}
                 className="w-full py-2 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors shadow-2xs"
               >
                 <Trash2 size={13} />
-                Clear Local Cache
+                Clear Cache
               </button>
             </div>
 
@@ -1206,9 +1206,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <div className="flex items-start gap-2">
                   <AlertTriangle size={16} className="text-rose-600 shrink-0 mt-0.5" />
                   <div>
-                    <h4 className="text-xs font-bold text-rose-950">Permanent Account Deletion</h4>
+                    <h4 className="text-xs font-bold text-rose-950">Delete Account</h4>
                     <p className="text-[10px] text-rose-800 mt-0.5">
-                      Irreversibly deletes your account credentials and personal profile from the servers.
+                      Deletes your account forever. Cannot be undone.
                     </p>
                   </div>
                 </div>
@@ -1216,9 +1216,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   type="button"
                   onClick={async () => {
                     const confirmed = await showConfirm({
-                      title: 'Permanent Account Deletion',
+                      title: 'Delete Account?',
                       message:
-                        'Are you sure you want to permanently delete your SplitShare account? All your personal account details will be purged from our servers. This cannot be undone.',
+                        'Delete your SplitShare account forever? This cannot be undone.',
                       confirmLabel: 'Delete Account',
                       danger: true,
                       requireText: 'DELETE',
@@ -1228,7 +1228,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       const res = await onDeleteAccount();
                       if (res && !res.success) {
                         showToast(
-                          res.error || 'Could not delete account. Please settle any open balances first.',
+                          res.error || 'Could not delete account. Settle open balances first.',
                           'error'
                         );
                       }
@@ -1237,7 +1237,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   className="w-full py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors shadow-xs active:scale-95"
                 >
                   <Trash2 size={13} />
-                  Delete Account & Purge Data
+                  Delete My Account
                 </button>
               </div>
             )}

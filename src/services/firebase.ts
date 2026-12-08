@@ -127,12 +127,12 @@ async function buildGoogleAccount(fbUser: FirebaseUser): Promise<UserAccount> {
   if (db) {
     try {
       const userDocRef = doc(db, 'users', fbUser.uid);
-      const userDoc = await withTimeout(getDoc(userDocRef), 3000);
+      const userDoc = await withTimeout(getDoc(userDocRef), 1500);
       if (userDoc.exists()) {
         existingProfile = userDoc.data() as Partial<UserAccount>;
       }
-    } catch (err) {
-      console.warn('Could not fetch existing Firestore user:', err);
+    } catch {
+      // Firestore optional cache skipped when database is disabled or offline
     }
   }
 
@@ -158,9 +158,9 @@ async function buildGoogleAccount(fbUser: FirebaseUser): Promise<UserAccount> {
   if (db) {
     try {
       const userDocRef = doc(db, 'users', fbUser.uid);
-      await withTimeout(setDoc(userDocRef, firestoreProfile, { merge: true }), 3000);
-    } catch (err) {
-      console.warn('Error saving to Firestore:', err);
+      await withTimeout(setDoc(userDocRef, firestoreProfile, { merge: true }), 1500);
+    } catch {
+      // Firestore optional cache skipped when database is disabled or offline
     }
   }
 
@@ -308,9 +308,9 @@ export async function signUpWithEmail(data: {
       try {
         const { idToken: _omit, ...firestoreProfile } = account;
         const userDocRef = doc(db, 'users', fbUser.uid);
-        await withTimeout(setDoc(userDocRef, firestoreProfile, { merge: true }), 3000);
-      } catch (err) {
-        console.warn('Error saving to Firestore:', err);
+        await withTimeout(setDoc(userDocRef, firestoreProfile, { merge: true }), 1500);
+      } catch {
+        // Optional Firestore cache skipped
       }
     }
 
@@ -367,7 +367,7 @@ export async function signInWithEmail(
     if (db) {
       try {
         const userDocRef = doc(db, 'users', fbUser.uid);
-        const userDoc = await withTimeout(getDoc(userDocRef), 3000);
+        const userDoc = await withTimeout(getDoc(userDocRef), 1500);
         if (userDoc.exists()) {
           const data = userDoc.data() as UserAccount;
           account = {
@@ -376,8 +376,8 @@ export async function signInWithEmail(
             emailVerified: fbUser.emailVerified,
           };
         }
-      } catch (err) {
-        console.warn('Could not fetch Firestore document:', err);
+      } catch {
+        // Optional Firestore cache skipped
       }
     }
 

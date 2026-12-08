@@ -111,14 +111,14 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Create New Group"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs transition-all"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs transition-all"
     >
-      <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[90dvh] flex flex-col overflow-hidden animate-in slide-in-from-bottom-6 duration-200">
+      <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl max-h-[85dvh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0 bg-slate-50/80">
           <div>
             <h2 className="text-base font-bold text-slate-900">Create New Group</h2>
-            <p className="text-xs text-slate-500">Trip, flat, roommates, or party bills</p>
+            <p className="text-xs text-slate-500">Trip, flat, or party</p>
           </div>
           <button
             onClick={onClose}
@@ -169,7 +169,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
 
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
-              Target Budget (Optional ₹)
+              Budget (Optional ₹)
             </label>
             <input
               type="number"
@@ -201,7 +201,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
             {/* Form to add friend dynamically */}
             {showAddFriend && (
               <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-2xl p-3 mb-3 space-y-2 animate-in fade-in duration-150">
-                <p className="text-xs font-bold text-emerald-950">Add a Real Person / Friend:</p>
+                <p className="text-xs font-bold text-emerald-950">Add a Friend:</p>
                 <div className="grid grid-cols-2 gap-2">
                   <input
                     type="text"
@@ -277,13 +277,13 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
 
             {combinedMembers.length <= 1 && !showAddFriend && (
               <div className="text-center py-3 bg-slate-50 border border-dashed border-slate-200 rounded-xl mt-1">
-                <p className="text-xs text-slate-500">No friends added yet!</p>
+                <p className="text-xs text-slate-500">No friends yet</p>
                 <button
                   type="button"
                   onClick={() => setShowAddFriend(true)}
                   className="mt-1 text-xs font-bold text-emerald-600 hover:underline"
                 >
-                  Click here to add your friends
+                  Tap to add a friend
                 </button>
               </div>
             )}

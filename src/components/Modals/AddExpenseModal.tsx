@@ -304,9 +304,9 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={editingExpense ? 'Edit Expense' : 'Add New Expense'}
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs transition-all"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs transition-all"
     >
-      <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[90dvh] flex flex-col overflow-hidden animate-in slide-in-from-bottom-6 duration-200">
+      <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl max-h-[85dvh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
         {/* Modal Header */}
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
           <div>
@@ -719,9 +719,9 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                   <ShieldAlert size={20} className="text-slate-600 shrink-0 mt-0.5" />
                 )}
                 <div>
-                  <h4 className="text-xs font-bold text-amber-950">Require Member Approvals</h4>
+                  <h4 className="text-xs font-bold text-amber-950">Need Member Approval</h4>
                   <p className="text-[11px] text-amber-800/80 leading-relaxed mt-0.5">
-                    When enabled, debtors get an instant approval prompt. The bill only updates final balances once accepted!
+                    Members must accept before balances update.
                   </p>
                 </div>
               </div>
@@ -737,7 +737,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
             </div>
             {editingExpense && requiresApproval && (
               <p className="text-[11px] font-semibold text-amber-900 bg-amber-100/80 rounded-lg px-2.5 py-1.5">
-                Editing an approval-required bill resets all member approvals to Pending.
+                Saving changes resets approvals to Pending.
               </p>
             )}
           </div>
