@@ -55,7 +55,7 @@ interface ProfileViewProps {
   onUpdateProfile: (updates: Partial<Member>) => void;
   onClearAllData: () => void;
   onSignOut?: () => void;
-  onDeleteAccount?: () => void;
+  onDeleteAccount?: () => Promise<{ success: boolean; error?: string }> | void;
   onAddUPIAccount?: (data: {
     label: string;
     upiId: string;
@@ -1191,14 +1191,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     const confirmed = window.confirm(
                       '⚠️ PERMANENT ACCOUNT DELETION\n\nAre you sure you want to permanently delete your SplitShare account? All your personal account details will be purged from our servers. This cannot be undone.'
                     );
                     if (confirmed) {
                       const check = window.prompt('Type DELETE to confirm permanent account deletion:');
                       if (check === 'DELETE') {
-                        onDeleteAccount();
+                        const res = await onDeleteAccount();
+                        if (res && !res.success) {
+                          alert(res.error || 'Could not delete account. Please settle any open balances first.');
+                        }
                       } else {
                         alert('Account deletion aborted: text did not match "DELETE".');
                       }

@@ -530,6 +530,84 @@ describe('Phase 3, 4 & 5 Audit: Backend API & WebSocket E2E Integration Tests', 
     });
     expect(okCors.headers.get('access-control-allow-origin')).toBe('https://split-share-puce.vercel.app');
 
+    // BUG-10: Block leaving group or deleting account while user has unsettled non-zero balance
+    const balExp = await api(
+      '/api/expenses',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          groupId,
+          title: 'Unsettled Dinner',
+          amount: 500,
+          paidById: userAId,
+          category: 'food',
+          splitType: 'EQUAL',
+          requiresApproval: false,
+          splits: [
+            { memberId: userAId, amount: 250 },
+            { memberId: userBId, amount: 250 },
+          ],
+        }),
+      },
+      tokenA
+    );
+    expect(balExp.status).toBe(200);
+
+    // User B currently owes ₹0? Wait: earlier settled ₹250, now User B owes ₹250 - ₹250 = ₹0, wait let's check exact net balance!
+    // Earlier in test: User A & B settled 250 (from B to A), and expensePendingId is PENDING_APPROVAL (ignored).
+    // Now balExp adds +250 to A and -250 to B, while earlier settlement added +250 to B and -250 to A -> net balance for B is 0!
+    // Let's add one more confirmed ₹200 expense so User B strictly owes ₹200:
+    const balExp2 = await api(
+      '/api/expenses',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          groupId,
+          title: 'Cab Fair',
+          amount: 200,
+          paidById: userAId,
+          category: 'travel',
+          splitType: 'EQUAL',
+          requiresApproval: false,
+          splits: [
+            { memberId: userAId, amount: 100 },
+            { memberId: userBId, amount: 100 },
+          ],
+        }),
+      },
+      tokenA
+    );
+    expect(balExp2.status).toBe(200);
+
+    // User B owes ₹100 -> leaving group & deleting account MUST be blocked (400)
+    const leaveBlocked = await api(`/api/groups/${groupId}/leave`, { method: 'POST' }, tokenB);
+    expect(leaveBlocked.status).toBe(400);
+    const delAccBlocked = await api('/api/auth/account', { method: 'DELETE' }, tokenB);
+    expect(delAccBlocked.status).toBe(400);
+
+    // Settle remaining ₹100 so User B balance becomes ₹0
+    const settleRemaining = await api(
+      '/api/settlements',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          groupId,
+          fromMemberId: userBId,
+          toMemberId: userAId,
+          amount: 100,
+          confirmed: true,
+        }),
+      },
+      tokenB
+    );
+    expect(settleRemaining.status).toBe(200);
+
+    // Now User B has ₹0 balance -> can leave group & delete account cleanly (200)
+    const leaveAllowed = await api(`/api/groups/${groupId}/leave`, { method: 'POST' }, tokenB);
+    expect(leaveAllowed.status).toBe(200);
+    const delAccAllowed = await api('/api/auth/account', { method: 'DELETE' }, tokenB);
+    expect(delAccAllowed.status).toBe(200);
+
     // Creator can delete group and it stays deleted from persisted JSON state
     const delGroup = await api(`/api/groups/${groupId}`, { method: 'DELETE' }, tokenA);
     expect(delGroup.status).toBe(200);

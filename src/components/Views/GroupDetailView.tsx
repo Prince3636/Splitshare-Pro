@@ -174,6 +174,16 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
   // Creator check
   const isCreator = group.createdBy === currentUser.id;
 
+  // Lookup member safely without falsely attributing former members' activity to group.members[0]
+  const getMemberOrFormer = (memberId?: string): Member =>
+    allMembers.find((m) => m.id === memberId) ||
+    group.members.find((m) => m.id === memberId) || {
+      id: memberId || 'former',
+      name: 'Former Member',
+      avatar: '👤',
+      color: '#94a3b8',
+    };
+
   // Filtered and sorted bills based on search, category and sort order
   const filteredExpenses = React.useMemo(() => {
     const list = groupExpenses.filter((e) => {
@@ -531,7 +541,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
               </div>
             ) : (
               filteredExpenses.map((expense) => {
-                const payer = allMembers.find((m) => m.id === expense.paidById) || group.members[0];
+                const payer = getMemberOrFormer(expense.paidById);
                 const cat = CATEGORY_DETAILS[expense.category] || CATEGORY_DETAILS.other;
                 const isPaidByMe = expense.paidById === currentUser.id;
                 const mySplit = expense.splits.find((s) => s.memberId === currentUser.id);
@@ -741,8 +751,8 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
               ) : (
                 <div className="space-y-2.5">
                   {simplifiedDebts.map((debt, idx) => {
-                    const debtor = allMembers.find((m) => m.id === debt.fromMemberId) || group.members[0];
-                    const creditor = allMembers.find((m) => m.id === debt.toMemberId) || group.members[1];
+                    const debtor = getMemberOrFormer(debt.fromMemberId);
+                    const creditor = getMemberOrFormer(debt.toMemberId);
                     const isMyDebt = debt.fromMemberId === currentUser.id;
                     const isOwedToMe = debt.toMemberId === currentUser.id;
 
@@ -811,8 +821,8 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                 </h3>
                 <div className="divide-y divide-slate-100 text-xs">
                   {groupSettlements.map((s) => {
-                    const from = allMembers.find((m) => m.id === s.fromMemberId) || group.members[0];
-                    const to = allMembers.find((m) => m.id === s.toMemberId) || group.members[1];
+                    const from = getMemberOrFormer(s.fromMemberId);
+                    const to = getMemberOrFormer(s.toMemberId);
                     return (
                       <div key={s.id} className="py-2.5 flex items-center justify-between text-slate-600">
                         <div>

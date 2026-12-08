@@ -275,6 +275,37 @@ function sanitizeAccount(account: any) {
   return safe;
 }
 
+// Computes exact integer paise net balance for a user within a group (confirmed expenses + settlements)
+function getUserNetPaiseInGroup(groupId: string, userId: string): number {
+  let netPaise = 0;
+
+  (db.expenses || [])
+    .filter((e: any) => e.groupId === groupId && e.status === 'CONFIRMED')
+    .forEach((e: any) => {
+      if (e.paidById === userId) {
+        netPaise += Math.round((Number(e.amount) || 0) * 100);
+      }
+      (e.splits || []).forEach((s: any) => {
+        if (s.memberId === userId) {
+          netPaise -= Math.round((Number(s.amount) || 0) * 100);
+        }
+      });
+    });
+
+  (db.settlements || [])
+    .filter((s: any) => s.groupId === groupId && s.confirmed)
+    .forEach((s: any) => {
+      if (s.fromMemberId === userId) {
+        netPaise += Math.round((Number(s.amount) || 0) * 100);
+      }
+      if (s.toMemberId === userId) {
+        netPaise -= Math.round((Number(s.amount) || 0) * 100);
+      }
+    });
+
+  return netPaise;
+}
+
 const ALLOWED_BASE64_IMAGE_REGEX = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
 const MAX_IMAGE_DATA_URL_LENGTH = 800 * 1024;
 
@@ -804,6 +835,22 @@ app.delete('/api/auth/account', requireAuth, (req: AuthenticatedRequest, res: Re
   const userId = req.user!.id;
   const userEmail = (req.user!.email || '').toLowerCase();
 
+  // Block account deletion if user has an unsettled non-zero balance in any group
+  for (const g of db.groups || []) {
+    const isMember =
+      g.createdBy === userId ||
+      (g.members || []).some((m: any) => m.id === userId || (userEmail && m.email?.toLowerCase() === userEmail));
+    if (!isMember) continue;
+
+    const netPaise = getUserNetPaiseInGroup(g.id, userId);
+    if (netPaise !== 0) {
+      return res.status(400).json({
+        success: false,
+        error: `Cannot delete account while you have an unsettled balance in "${g.name}" (₹${(Math.abs(netPaise) / 100).toFixed(2)}). Please settle all balances first.`,
+      });
+    }
+  }
+
   // Remove account
   db.accounts = (db.accounts || []).filter((a: any) => a.id !== userId);
 
@@ -897,8 +944,20 @@ app.post('/api/groups/:id/leave', requireAuth, (req: AuthenticatedRequest, res: 
   const group = (db.groups || []).find((g: any) => g.id === id);
   if (!group) return res.status(404).json({ success: false, error: 'Group not found.' });
 
+  if (!(group.members || []).some((m: any) => m.id === userId)) {
+    return res.status(403).json({ success: false, error: 'You are not a member of this group.' });
+  }
+
   if (group.createdBy === userId) {
     return res.status(400).json({ success: false, error: 'Group creator cannot leave. You can delete the group instead.' });
+  }
+
+  const netPaise = getUserNetPaiseInGroup(id, userId);
+  if (netPaise !== 0) {
+    return res.status(400).json({
+      success: false,
+      error: `Cannot leave group while you have an unsettled balance (₹${(Math.abs(netPaise) / 100).toFixed(2)}). Please settle up first.`,
+    });
   }
 
   group.members = (group.members || []).filter((m: any) => m.id !== userId);
