@@ -415,5 +415,12 @@ describe('Phase 3, 4 & 5 Audit: Backend API & WebSocket E2E Integration Tests', 
       headers: { Origin: 'https://split-share-puce.vercel.app' },
     });
     expect(okCors.headers.get('access-control-allow-origin')).toBe('https://split-share-puce.vercel.app');
+
+    // Creator can delete group and it stays deleted from persisted JSON state
+    const delGroup = await api(`/api/groups/${groupId}`, { method: 'DELETE' }, tokenA);
+    expect(delGroup.status).toBe(200);
+    const afterDelState = await api('/api/state', {}, tokenA);
+    expect(afterDelState.json.data.groups.some((g: any) => g.id === groupId)).toBe(false);
+    expect(afterDelState.json.data.expenses.some((e: any) => e.groupId === groupId)).toBe(false);
   });
 });

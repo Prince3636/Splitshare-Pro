@@ -138,6 +138,14 @@ function loadDatabase() {
 }
 
 let db = loadDatabase();
+let isMongoSyncedOnce = false;
+let mongoSyncChain: Promise<void> = Promise.resolve();
+
+function writeLocalDatabaseFile() {
+  const tmpFile = `${DB_FILE}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), 'utf-8');
+  fs.renameSync(tmpFile, DB_FILE);
+}
 
 async function syncMongoToMemory() {
   try {
@@ -163,46 +171,78 @@ async function syncMongoToMemory() {
     db.invites = invites.map(({ _id, __v, ...rest }: any) => rest);
     db.notifications = notifications.map(({ _id, __v, ...rest }: any) => rest);
     db.messages = messages.map(({ _id, __v, ...rest }: any) => rest);
+    isMongoSyncedOnce = true;
 
     console.log('🍃 Loaded database state from MongoDB Atlas.');
-    saveDatabase();
+    try {
+      writeLocalDatabaseFile();
+    } catch (e) {
+      console.error('Error writing local cache during Mongo hydrate:', e);
+    }
     broadcastScopedState();
   } catch (err: any) {
     console.error('Error syncing from MongoDB:', err.message);
   }
 }
 
-if (MONGODB_URI) {
-  mongoose
-    .connect(MONGODB_URI)
-    .then(() => {
-      isMongoConnected = true;
-      console.log('🍃 MongoDB Atlas Connected Successfully!');
-      syncMongoToMemory();
-    })
-    .catch((err) => {
-      console.error('⚠️ MongoDB connection error, falling back to local database:', err.message);
-    });
-} else {
+let isDatabaseReady = !MONGODB_URI;
+const dbReadyPromise: Promise<void> = MONGODB_URI
+  ? mongoose
+      .connect(MONGODB_URI, { serverSelectionTimeoutMS: 8000 })
+      .then(async () => {
+        isMongoConnected = true;
+        console.log('🍃 MongoDB Atlas Connected Successfully!');
+        await syncMongoToMemory();
+        isDatabaseReady = true;
+      })
+      .catch((err) => {
+        console.error('⚠️ MongoDB connection error, falling back to local database:', err.message);
+        isDatabaseReady = true;
+      })
+  : Promise.resolve();
+
+if (!MONGODB_URI) {
   console.log('ℹ️ Running on local database. Set MONGODB_URI in .env to connect MongoDB Atlas.');
 }
 
 async function syncMemoryToMongo() {
-  if (!isMongoConnected) return;
+  if (!isMongoConnected || !isMongoSyncedOnce) return;
+
+  const snapshot = {
+    accounts: [...(db.accounts || [])],
+    groups: [...(db.groups || [])],
+    expenses: [...(db.expenses || [])],
+    settlements: [...(db.settlements || [])],
+    kittyContributions: [...(db.kittyContributions || [])],
+    kittyExpenses: [...(db.kittyExpenses || [])],
+    invites: [...(db.invites || [])],
+    notifications: [...(db.notifications || [])],
+    messages: [...(db.messages || [])],
+  };
+
   const collections = [
-    { model: MongoAccount, data: db.accounts, key: 'id' },
-    { model: MongoGroup, data: db.groups, key: 'id' },
-    { model: MongoExpense, data: db.expenses, key: 'id' },
-    { model: MongoSettlement, data: db.settlements, key: 'id' },
-    { model: MongoKittyContribution, data: db.kittyContributions, key: 'id' },
-    { model: MongoKittyExpense, data: db.kittyExpenses, key: 'id' },
-    { model: MongoInvite, data: db.invites, key: 'id' },
-    { model: MongoNotification, data: db.notifications, key: 'id' },
-    { model: MongoMessage, data: db.messages || [], key: 'id' },
+    { model: MongoAccount, data: snapshot.accounts, key: 'id' },
+    { model: MongoGroup, data: snapshot.groups, key: 'id' },
+    { model: MongoExpense, data: snapshot.expenses, key: 'id' },
+    { model: MongoSettlement, data: snapshot.settlements, key: 'id' },
+    { model: MongoKittyContribution, data: snapshot.kittyContributions, key: 'id' },
+    { model: MongoKittyExpense, data: snapshot.kittyExpenses, key: 'id' },
+    { model: MongoInvite, data: snapshot.invites, key: 'id' },
+    { model: MongoNotification, data: snapshot.notifications, key: 'id' },
+    { model: MongoMessage, data: snapshot.messages, key: 'id' },
   ];
 
   for (const { model, data, key } of collections) {
-    if (!data || data.length === 0) continue;
+    const activeIds = data.map((item: any) => item[key]).filter(Boolean);
+
+    // Reconcile deletions in MongoDB so deleted groups/accounts never resurrect on restart
+    if (activeIds.length === 0) {
+      await (model as any).deleteMany({});
+      continue;
+    }
+
+    await (model as any).deleteMany({ [key]: { $nin: activeIds } });
+
     const ops = data.map((item: any) => ({
       updateOne: {
         filter: { [key]: item[key] },
@@ -216,13 +256,15 @@ async function syncMemoryToMongo() {
 
 function saveDatabase() {
   try {
-    fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), 'utf-8');
+    writeLocalDatabaseFile();
   } catch (e) {
     console.error('Error saving database:', e);
   }
 
-  if (isMongoConnected) {
-    syncMemoryToMongo().catch((err) => console.error('Error syncing to MongoDB:', err.message));
+  if (isMongoConnected && isMongoSyncedOnce) {
+    mongoSyncChain = mongoSyncChain
+      .then(() => syncMemoryToMongo())
+      .catch((err) => console.error('Error syncing to MongoDB:', err.message));
   }
 }
 
@@ -350,6 +392,14 @@ const globalApiLimiter = rateLimit({
 });
 app.use('/api/', globalApiLimiter);
 
+// Ensure startup MongoDB hydration completes before serving API routes (prevents startup race condition)
+app.use('/api/', async (req: Request, _res: Response, next: NextFunction) => {
+  if (!isDatabaseReady && req.path !== '/health') {
+    await dbReadyPromise;
+  }
+  next();
+});
+
 // Rate limiter for auth endpoints: max 30 requests per 15 minutes per IP
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -392,7 +442,10 @@ interface AuthenticatedSocket extends WebSocket {
   userEmail?: string;
 }
 
-wss.on('connection', (ws: AuthenticatedSocket, req) => {
+wss.on('connection', async (ws: AuthenticatedSocket, req) => {
+  if (!isDatabaseReady) {
+    await dbReadyPromise;
+  }
   const url = new URL(req.url || '', `http://${req.headers.host}`);
   const token = url.searchParams.get('token');
 
