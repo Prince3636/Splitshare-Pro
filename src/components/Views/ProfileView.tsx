@@ -471,7 +471,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowAddUpi(false)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-600 hover:text-slate-600"
               >
                 <X size={15} />
               </button>
@@ -519,11 +519,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 Attach Custom Barcode / QR Image (Optional)
               </label>
               <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-xl p-3 bg-white hover:bg-slate-50 cursor-pointer transition-colors">
-                <Upload size={18} className="text-slate-400 mb-1" />
+                <Upload size={18} className="text-slate-600 mb-1" />
                 <span className="text-xs font-semibold text-slate-700">
                   {newCustomQr ? 'Barcode Image Attached ✓' : 'Upload QR Screenshot from Paytm/GPay'}
                 </span>
-                <span className="text-[10px] text-slate-400 mt-0.5">
+                <span className="text-[10px] text-slate-600 mt-0.5">
                   PNG, JPG (or leave empty to auto-generate)
                 </span>
                 <input
@@ -605,7 +605,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setEditingUpiAccount(null)}
-                  className="text-slate-400 hover:text-slate-600"
+                  className="text-slate-600 hover:text-slate-600"
                 >
                   <X size={18} />
                 </button>
@@ -660,7 +660,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   Custom Barcode / QR Image
                 </label>
                 <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-xl p-3 bg-slate-50 hover:bg-slate-100 cursor-pointer transition-colors">
-                  <Upload size={18} className="text-slate-400 mb-1" />
+                  <Upload size={18} className="text-slate-600 mb-1" />
                   <span className="text-xs font-semibold text-slate-700">
                     {editCustomQr ? 'Replace Barcode Image' : 'Upload New QR Image'}
                   </span>
@@ -827,7 +827,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                 onDeleteUPIAccount(acc.id);
                               }
                             }}
-                            className="text-slate-400 hover:text-rose-600 p-1 rounded-md hover:bg-rose-50 transition-colors"
+                            aria-label={`Delete ${acc.label}`}
+                            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-600 hover:text-rose-600 rounded-xl hover:bg-rose-50 transition-colors"
                             title="Delete UPI"
                           >
                             <Trash2 size={12} />
@@ -839,7 +840,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     {/* Middle Section: UPI ID & QR Code Thumbnail */}
                     <div className="flex items-center justify-between gap-3">
                       <div className="min-w-0 flex-1">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block mb-0.5">
                           UPI Address (VPA)
                         </span>
                         <p className="font-mono text-xs font-bold text-slate-900 select-all truncate">
@@ -878,7 +879,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             </div>
                           </>
                         ) : (
-                          <QrCode size={18} className="text-slate-400 animate-pulse" />
+                          <QrCode size={18} className="text-slate-600 animate-pulse" />
                         )}
                       </div>
                     </div>
@@ -957,7 +958,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <span>{currencyConfig.flag}</span>
               <span>{currencyConfig.code} ({currencyConfig.symbol})</span>
             </span>
-            <ChevronRight size={16} className="text-slate-400" />
+            <ChevronRight size={16} className="text-slate-600" />
           </div>
         </button>
 
@@ -984,7 +985,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             }`}>
               {notifPermission === 'granted' ? 'Enabled 🔔' : 'Tap to Enable'}
             </span>
-            <ChevronRight size={16} className="text-slate-400" />
+            <ChevronRight size={16} className="text-slate-600" />
           </div>
         </button>
 
@@ -1005,7 +1006,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <span className="text-[11px] font-bold text-slate-500">Manage</span>
-            <ChevronRight size={16} className="text-slate-400" />
+            <ChevronRight size={16} className="text-slate-600" />
           </div>
         </button>
       </div>
@@ -1025,7 +1026,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       {/* 5. Minimal Footer */}
       <div className="pt-2 text-center space-y-1">
-        <p className="text-[10px] text-slate-400 font-medium">
+        <p className="text-[10px] text-slate-600 font-medium">
           SplitShare v1.0.0 • Protected by 256-bit Token Security
         </p>
       </div>
@@ -1054,7 +1055,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowCurrencyModal(false)}
-                className="min-w-[36px] min-h-[36px] rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200"
+                aria-label="Close currency modal"
+                className="min-w-[44px] min-h-[44px] rounded-full bg-slate-100 flex items-center justify-center text-slate-600 hover:bg-slate-200"
               >
                 <X size={16} />
               </button>
@@ -1086,7 +1088,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
             {/* Currency Option List */}
             <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-1">
                 Select Currency:
               </label>
               {SUPPORTED_CURRENCIES.map((c) => {
@@ -1109,7 +1111,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           <span className="text-xs font-extrabold text-slate-900">{c.code}</span>
                           <span className="text-xs font-bold text-slate-500">({c.symbol})</span>
                         </div>
-                        <p className="text-[10px] text-slate-400">{c.name}</p>
+                        <p className="text-[10px] text-slate-600">{c.name}</p>
                       </div>
                     </div>
                     {isSelected && (
@@ -1159,7 +1161,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowSecurityModal(false)}
-                className="min-w-[36px] min-h-[36px] rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200"
+                aria-label="Close security modal"
+                className="min-w-[44px] min-h-[44px] rounded-full bg-slate-100 flex items-center justify-center text-slate-600 hover:bg-slate-200"
               >
                 <X size={16} />
               </button>
@@ -1293,7 +1296,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   className="w-52 h-52 mx-auto object-contain rounded-xl"
                 />
               ) : (
-                <QrCode size={40} className="text-slate-400 animate-pulse" />
+                <QrCode size={40} className="text-slate-600 animate-pulse" />
               )}
             </div>
 

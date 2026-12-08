@@ -75,7 +75,7 @@ export const GroupsListView: React.FC<GroupsListViewProps> = ({
       {/* Optional Search Bar if user has multiple groups */}
       {groups.length > 2 && (
         <div className="relative">
-          <Search size={15} className="absolute left-3 top-2.5 text-slate-400" />
+          <Search size={15} className="absolute left-3 top-2.5 text-slate-600" />
           <input
             type="text"
             placeholder="Search groups..."
@@ -86,7 +86,7 @@ export const GroupsListView: React.FC<GroupsListViewProps> = ({
           {searchQuery && (
             <button
               onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+              className="absolute right-2.5 top-2.5 text-slate-600 hover:text-slate-600"
             >
               <X size={14} />
             </button>
@@ -182,7 +182,7 @@ export const GroupsListView: React.FC<GroupsListViewProps> = ({
                       </p>
                     </div>
                   </div>
-                  <ChevronRight size={18} className="text-slate-400" />
+                  <ChevronRight size={18} className="text-slate-600" />
                 </div>
 
                 {/* Bottom strip with member avatars and net balance */}

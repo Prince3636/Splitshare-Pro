@@ -56,7 +56,7 @@ export const InviteEmailModal: React.FC<InviteEmailModalProps> = ({
               <Mail size={16} className="text-emerald-600" />
               Invite to {group.name}
             </h3>
-            <p className="text-xs text-slate-400">Add member via email address or link</p>
+            <p className="text-xs text-slate-600">Add member via email address or link</p>
           </div>
           <button
             onClick={() => {
@@ -128,7 +128,7 @@ export const InviteEmailModal: React.FC<InviteEmailModalProps> = ({
                 Friend's Email Address
               </label>
               <div className="relative">
-                <span className="absolute left-3 top-2.5 text-slate-400">
+                <span className="absolute left-3 top-2.5 text-slate-600">
                   <Mail size={16} />
                 </span>
                 <input
@@ -140,7 +140,7 @@ export const InviteEmailModal: React.FC<InviteEmailModalProps> = ({
                   className="w-full pl-9 pr-3 py-2.5 text-xs font-semibold rounded-xl border border-slate-200 focus:outline-hidden focus:border-emerald-500"
                 />
               </div>
-              <p className="text-[11px] text-slate-400 mt-1">
+              <p className="text-[11px] text-slate-600 mt-1">
                 If they have an account with this email, they will see an instant notification banner to accept.
               </p>
             </div>

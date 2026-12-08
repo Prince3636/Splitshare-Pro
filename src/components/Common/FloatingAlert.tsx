@@ -76,7 +76,8 @@ export const FloatingAlert: React.FC<FloatingAlertProps> = ({
               setVisible(false);
               setDismissed(true);
             }}
-            className="p-1 rounded-lg text-slate-400 hover:text-white"
+            aria-label="Dismiss alert"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-slate-300 hover:text-white"
           >
             <X size={14} />
           </button>

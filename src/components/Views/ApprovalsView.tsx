@@ -68,7 +68,7 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
           <div className="bg-white rounded-2xl p-6 text-center border border-slate-200 shadow-xs">
             <span className="text-3xl block mb-2">✅</span>
             <p className="text-xs font-bold text-slate-700">All caught up!</p>
-            <p className="text-[11px] text-slate-400 mt-0.5">
+            <p className="text-[11px] text-slate-600 mt-0.5">
               No bills currently pending your permission.
             </p>
           </div>
@@ -97,7 +97,7 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
                         </p>
                       </div>
                     </div>
-                    <span className="text-[10px] text-slate-400 font-medium">
+                    <span className="text-[10px] text-slate-600 font-medium">
                       {formatRelativeDate(expense.date)}
                     </span>
                   </div>
@@ -113,7 +113,7 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
                       </p>
                     </div>
                     <div className="text-right">
-                      <span className="text-[10px] uppercase font-bold text-slate-400">Total Bill</span>
+                      <span className="text-[10px] uppercase font-bold text-slate-600">Total Bill</span>
                       <p className="text-xs font-bold text-slate-700 mt-0.5">
                         {formatCurrency(expense.amount)}
                       </p>
@@ -170,7 +170,7 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="font-bold text-slate-800">{expense.title}</p>
-                      <p className="text-slate-400 text-[11px] mt-0.5">
+                      <p className="text-slate-600 text-[11px] mt-0.5">
                         Total {formatCurrency(expense.amount)} • {expense.splits.length} people
                       </p>
                     </div>
@@ -228,7 +228,7 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
                   <ShieldCheck size={16} className="text-emerald-600 shrink-0" />
                   <div>
                     <p className="font-bold text-slate-800">{expense.title}</p>
-                    <p className="text-slate-400 text-[10px]">{formatRelativeDate(expense.date)}</p>
+                    <p className="text-slate-600 text-[10px]">{formatRelativeDate(expense.date)}</p>
                   </div>
                 </div>
                 <span className="font-bold text-slate-900">{formatCurrency(expense.amount)}</span>

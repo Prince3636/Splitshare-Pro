@@ -93,14 +93,14 @@ export class ErrorBoundary extends Component<Props, State> {
 
               <button
                 onClick={this.handleClearAndReload}
-                className="w-full py-2 px-3 text-slate-400 hover:text-slate-600 text-[11px] font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer mt-1"
+                className="w-full py-2 px-3 text-slate-600 hover:text-slate-600 text-[11px] font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer mt-1"
               >
                 <Trash2 size={12} />
                 Clear Local Cache & Restart Fresh
               </button>
             </div>
 
-            <p className="mt-5 text-[11px] text-slate-400">
+            <p className="mt-5 text-[11px] text-slate-600">
               Auto-recovery is active. The service will resume momentarily.
             </p>
           </div>

@@ -298,7 +298,8 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
             <div className="relative">
               <button
                 onClick={() => setShowSettingsMenu(!showSettingsMenu)}
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-300 hover:text-white transition-colors"
+                aria-label="Group Options"
+                className="min-w-[44px] min-h-[44px] rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-200 hover:text-white transition-colors"
                 title="Group Options"
               >
                 <MoreVertical size={16} />
@@ -490,7 +491,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
                   <div className="relative flex-1">
-                    <span className="absolute left-3 top-2.5 text-slate-400">
+                    <span className="absolute left-3 top-2.5 text-slate-600">
                       <Search size={15} />
                     </span>
                     <input
@@ -503,7 +504,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                     {searchQuery && (
                       <button
                         onClick={() => setSearchQuery('')}
-                        className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 text-xs font-bold"
+                        className="absolute right-3 top-2.5 text-slate-600 hover:text-slate-600 text-xs font-bold"
                       >
                         Clear
                       </button>
@@ -665,7 +666,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                               type="button"
                               onClick={() => onEditExpense(expense)}
                               aria-label={`Edit ${expense.title}`}
-                              className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold inline-flex items-center gap-1 transition-colors"
+                              className="min-h-[44px] px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold inline-flex items-center gap-1 transition-colors"
                             >
                               <Edit3 size={12} />
                               Edit
@@ -679,7 +680,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                                 setExpenseToDelete(expense);
                               }}
                               aria-label={`Delete ${expense.title}`}
-                              className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold inline-flex items-center gap-1 transition-colors"
+                              className="min-h-[44px] px-3 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold inline-flex items-center gap-1 transition-colors"
                             >
                               <Trash2 size={12} />
                               Delete
@@ -904,7 +905,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                         <div>
                           <div className="flex items-center gap-1.5">
                             <span className="font-semibold text-slate-800">{from.name}</span>
-                            <span className="text-slate-400">paid</span>
+                            <span className="text-slate-600">paid</span>
                             <span className="font-semibold text-slate-800">{to.name}</span>
                           </div>
                           <div className="flex items-center gap-2 mt-0.5">
@@ -1013,7 +1014,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
             {/* Chat Messages List */}
             <div className="flex-1 p-3 overflow-y-auto space-y-3 bg-slate-50/40">
               {groupMessages.length === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center text-center p-6 text-slate-400 space-y-2">
+                <div className="h-full flex flex-col items-center justify-center text-center p-6 text-slate-600 space-y-2">
                   <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
                     <MessageCircle size={24} />
                   </div>
@@ -1081,7 +1082,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                         )}
 
                         <div className={`flex items-center justify-end gap-1 text-[9px] ${
-                          isMe ? 'text-emerald-100' : 'text-slate-400'
+                          isMe ? 'text-emerald-100' : 'text-slate-600'
                         }`}>
                           <span>
                             {new Date(msg.createdAt).toLocaleTimeString([], {
@@ -1112,7 +1113,8 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setChatMedia(null)}
-                  className="text-slate-400 hover:text-rose-600 p-1"
+                  aria-label="Remove attached image"
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-600 hover:text-rose-600"
                 >
                   <X size={16} />
                 </button>
@@ -1121,7 +1123,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
 
             {/* Input Bar */}
             <form onSubmit={handleSendChat} className="p-2.5 bg-white border-t border-slate-200 flex items-center gap-2">
-              <label className="cursor-pointer text-slate-400 hover:text-emerald-600 p-2 rounded-xl hover:bg-slate-50 transition-colors shrink-0" title="Attach Receipt/Photo">
+              <label className="cursor-pointer text-slate-600 hover:text-emerald-600 p-2 rounded-xl hover:bg-slate-50 transition-colors shrink-0" title="Attach Receipt/Photo">
                 <Paperclip size={18} />
                 <input
                   type="file"
@@ -1142,7 +1144,8 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
               <button
                 type="submit"
                 disabled={!chatText.trim() && !chatMedia}
-                className="w-9 h-9 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white flex items-center justify-center shrink-0 shadow-xs transition-all active:scale-95"
+                aria-label="Send message"
+                className="min-w-[44px] min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white flex items-center justify-center shrink-0 shadow-xs transition-all active:scale-95"
                 title="Send Message"
               >
                 <Send size={15} />
@@ -1314,7 +1317,7 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
               </h3>
               <button
                 onClick={() => setViewingProof(null)}
-                className="min-w-[40px] min-h-[40px] rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition-colors"
+                className="min-w-[44px] min-h-[44px] rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors"
                 aria-label="Close preview"
               >
                 <X size={18} />

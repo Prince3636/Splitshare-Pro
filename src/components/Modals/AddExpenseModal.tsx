@@ -348,7 +348,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                 Amount ({currConfig.symbol})
               </label>
               <div className="relative">
-                <span className="absolute left-3.5 top-2.5 text-slate-400 font-bold text-base">
+                <span className="absolute left-3.5 top-2.5 text-slate-600 font-bold text-base">
                   {currConfig.symbol}
                 </span>
                 <input
@@ -425,7 +425,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setCustomRateStr('')}
-                    className="text-[10px] text-slate-400 hover:text-slate-600 underline"
+                    className="text-[10px] text-slate-600 hover:text-slate-600 underline"
                   >
                     Reset
                   </button>
@@ -454,7 +454,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
 
           {/* Quick Amount Suggestion Chips */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0">Quick:</span>
+            <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider shrink-0">Quick:</span>
             {(currency === 'INR' ? [100, 200, 500, 1000, 2000] : [10, 20, 50, 100, 200]).map((preset) => (
               <button
                 key={preset}
@@ -602,12 +602,12 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                         className={`p-2 rounded-xl flex items-center justify-between text-left border transition-all ${
                           isSelected
                             ? 'bg-white border-emerald-500 shadow-xs ring-1 ring-emerald-500/20'
-                            : 'bg-slate-100/60 border-slate-200 text-slate-400'
+                            : 'bg-slate-100/60 border-slate-200 text-slate-600'
                         }`}
                       >
                         <div className="flex items-center gap-1.5 truncate">
                           <span>{m.avatar}</span>
-                          <span className={`text-xs font-semibold truncate ${isSelected ? 'text-slate-800' : 'text-slate-400'}`}>
+                          <span className={`text-xs font-semibold truncate ${isSelected ? 'text-slate-800' : 'text-slate-600'}`}>
                             {m.name.split(' ')[0]}
                           </span>
                         </div>
@@ -641,7 +641,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                       <span className="text-xs font-semibold text-slate-800">{m.name}</span>
                     </div>
                     <div className="relative w-28">
-                      <span className="absolute left-2.5 top-1.5 text-xs text-slate-400 font-bold">
+                      <span className="absolute left-2.5 top-1.5 text-xs text-slate-600 font-bold">
                         {currConfig.symbol}
                       </span>
                       <input
@@ -683,7 +683,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                         <span className="text-xs font-semibold text-slate-800">{m.name}</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="text-[11px] text-slate-400 font-medium">
+                        <span className="text-[11px] text-slate-600 font-medium">
                           {currConfig.symbol}{calculatedAmt}
                         </span>
                         <div className="relative w-20">
@@ -699,7 +699,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                             }
                             className="w-full pr-5 pl-2 py-1 text-right text-xs font-bold rounded-lg border border-slate-200 focus:outline-hidden focus:border-emerald-500"
                           />
-                          <span className="absolute right-2 top-1 text-xs text-slate-400 font-bold">%</span>
+                          <span className="absolute right-2 top-1 text-xs text-slate-600 font-bold">%</span>
                         </div>
                       </div>
                     </div>
@@ -716,7 +716,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                 {requiresApproval ? (
                   <ShieldCheck size={20} className="text-amber-600 shrink-0 mt-0.5" />
                 ) : (
-                  <ShieldAlert size={20} className="text-slate-400 shrink-0 mt-0.5" />
+                  <ShieldAlert size={20} className="text-slate-600 shrink-0 mt-0.5" />
                 )}
                 <div>
                   <h4 className="text-xs font-bold text-amber-950">Require Member Approvals</h4>

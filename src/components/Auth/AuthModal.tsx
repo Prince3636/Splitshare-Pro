@@ -160,7 +160,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   Email Address
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3 top-2.5 text-slate-400">
+                  <span className="absolute left-3 top-2.5 text-slate-600">
                     <Mail size={15} />
                   </span>
                   <input
@@ -179,7 +179,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   Password
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3 top-2.5 text-slate-400">
+                  <span className="absolute left-3 top-2.5 text-slate-600">
                     <Lock size={15} />
                   </span>
                   <input
@@ -222,7 +222,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   Email Address *
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3 top-2.5 text-slate-400">
+                  <span className="absolute left-3 top-2.5 text-slate-600">
                     <Mail size={15} />
                   </span>
                   <input
@@ -241,7 +241,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   Primary UPI ID (Optional)
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3 top-2.5 text-slate-400">
+                  <span className="absolute left-3 top-2.5 text-slate-600">
                     <CreditCard size={15} />
                   </span>
                   <input
@@ -259,7 +259,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   Password *
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3 top-2.5 text-slate-400">
+                  <span className="absolute left-3 top-2.5 text-slate-600">
                     <Lock size={15} />
                   </span>
                   <input
@@ -286,7 +286,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           {/* Quick Demo Switcher Section */}
           {accounts.length > 0 && (
             <div className="pt-3 border-t border-slate-100">
-              <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">
                 Quick Switch Registered Accounts
               </span>
               <div className="space-y-1">
@@ -307,7 +307,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       <span>{acc.avatar}</span>
                       <div>
                         <p className="font-bold leading-none">{acc.name}</p>
-                        <p className="text-[10px] text-slate-400 mt-0.5">{acc.email}</p>
+                        <p className="text-[10px] text-slate-600 mt-0.5">{acc.email}</p>
                       </div>
                     </div>
                     {acc.id === currentAccount?.id && (

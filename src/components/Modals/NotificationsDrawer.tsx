@@ -227,7 +227,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                     <div className="flex-1">
                       <p className="font-bold text-slate-800">{notif.title}</p>
                       <p className="text-slate-600 text-[11px] mt-0.5">{notif.message}</p>
-                      <p className="text-[10px] text-slate-400 mt-1">{formatRelativeDate(notif.createdAt)}</p>
+                      <p className="text-[10px] text-slate-600 mt-1">{formatRelativeDate(notif.createdAt)}</p>
                     </div>
                   </div>
                 ))}
@@ -239,7 +239,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
             <div className="text-center py-10">
               <span className="text-3xl block mb-2">🎉</span>
               <p className="text-xs font-bold text-slate-700">No new notifications</p>
-              <p className="text-[11px] text-slate-400 mt-0.5">
+              <p className="text-[11px] text-slate-600 mt-0.5">
                 You're all caught up on invites and bill approvals!
               </p>
             </div>

@@ -360,7 +360,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
                 <div className="relative my-4 flex items-center justify-center">
                   <div className="border-t border-slate-200 w-full" />
-                  <span className="bg-white px-2 text-[10px] uppercase font-bold tracking-wider text-slate-400 absolute">
+                  <span className="bg-white px-2 text-[10px] uppercase font-bold tracking-wider text-slate-600 absolute">
                     or continue with details
                   </span>
                 </div>
@@ -385,7 +385,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     Registered Email Address
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3.5 top-3 text-slate-400">
+                    <span className="absolute left-3.5 top-3 text-slate-600">
                       <Mail size={16} />
                     </span>
                     <input
@@ -436,7 +436,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     Email Address
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3.5 top-3 text-slate-400">
+                    <span className="absolute left-3.5 top-3 text-slate-600">
                       <Mail size={16} />
                     </span>
                     <input
@@ -468,7 +468,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     </button>
                   </div>
                   <div className="relative">
-                    <span className="absolute left-3.5 top-3 text-slate-400">
+                    <span className="absolute left-3.5 top-3 text-slate-600">
                       <Lock size={16} />
                     </span>
                     <input
@@ -482,7 +482,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowLoginPassword(!showLoginPassword)}
-                      className="absolute right-3.5 top-3 text-slate-400 hover:text-slate-600"
+                      aria-label="Toggle password visibility"
+                      className="absolute right-0 top-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-600 hover:text-slate-900"
                     >
                       {showLoginPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                     </button>
@@ -534,7 +535,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                         type="button"
                         key={em}
                         onClick={() => setAvatar(em)}
-                        className={`w-9 h-9 rounded-xl text-lg shrink-0 flex items-center justify-center border transition-all ${
+                        className={`min-w-[44px] min-h-[44px] rounded-xl text-lg shrink-0 flex items-center justify-center border transition-all ${
                           avatar === em
                             ? 'border-emerald-500 bg-emerald-50 scale-105 shadow-xs'
                             : 'border-slate-200 hover:bg-slate-50'
@@ -551,7 +552,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     Full Name *
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3 top-2.5 text-slate-400">
+                    <span className="absolute left-3 top-2.5 text-slate-600">
                       <User size={15} />
                     </span>
                     <input
@@ -570,7 +571,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     Email Address *
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3 top-2.5 text-slate-400">
+                    <span className="absolute left-3 top-2.5 text-slate-600">
                       <Mail size={15} />
                     </span>
                     <input
@@ -589,7 +590,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     Primary UPI ID (Optional)
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3 top-2.5 text-slate-400">
+                    <span className="absolute left-3 top-2.5 text-slate-600">
                       <CreditCard size={15} />
                     </span>
                     <input
@@ -607,7 +608,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     Password *
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3 top-2.5 text-slate-400">
+                    <span className="absolute left-3 top-2.5 text-slate-600">
                       <Lock size={15} />
                     </span>
                     <input
@@ -621,7 +622,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowSignUpPassword(!showSignUpPassword)}
-                      className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600"
+                      aria-label="Toggle sign up password visibility"
+                      className="absolute right-0 top-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-600 hover:text-slate-900"
                     >
                       {showSignUpPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                     </button>
@@ -663,7 +665,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </div>
 
           <div className="pt-5 pb-2 text-center">
-            <p className="text-[11px] text-slate-400 flex items-center justify-center gap-1.5 font-medium">
+            <p className="text-[11px] text-slate-600 flex items-center justify-center gap-1.5 font-medium">
               <span>🔒 Secure Authentication</span>
               <span>•</span>
               <span>Direct UPI Integration</span>

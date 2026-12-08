@@ -35,7 +35,8 @@ export const PermissionModal: React.FC<PermissionModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600"
+            aria-label="Close permission dialog"
+            className="min-w-[44px] min-h-[44px] rounded-full bg-slate-100 flex items-center justify-center text-slate-600 hover:text-slate-900"
           >
             <X size={16} />
           </button>

@@ -354,12 +354,12 @@ export const SettleUpModal: React.FC<SettleUpModalProps> = ({
                   loading="lazy"
                 />
               ) : (
-                <div className="w-44 h-44 flex items-center justify-center text-slate-400">
+                <div className="w-44 h-44 flex items-center justify-center text-slate-600">
                   <QrCode size={36} className="animate-pulse" />
                 </div>
               )}
             </div>
-            <p className="text-[10px] text-slate-400 mt-2 font-medium">
+            <p className="text-[10px] text-slate-600 mt-2 font-medium">
               Scan with any UPI scanner to pay directly to {activeUpiId}
             </p>
           </div>
@@ -407,11 +407,11 @@ export const SettleUpModal: React.FC<SettleUpModalProps> = ({
                   htmlFor="settle-proof-input"
                   className="flex flex-col items-center justify-center p-3 border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-xl cursor-pointer bg-white transition-all text-center"
                 >
-                  <Upload size={18} className="text-slate-400 mb-1" />
+                  <Upload size={18} className="text-slate-600 mb-1" />
                   <span className="text-xs font-bold text-slate-700">
                     {isCompressing ? 'Compressing Screenshot...' : 'Upload GPay/PhonePe Receipt'}
                   </span>
-                  <span className="text-[10px] text-slate-400 mt-0.5">
+                  <span className="text-[10px] text-slate-600 mt-0.5">
                     Helps payee verify your payment instantly
                   </span>
                 </label>

@@ -339,7 +339,7 @@ export const App: React.FC = () => {
                           setRetryingOfflineId(null);
                         }
                       }}
-                      className="min-h-[36px] px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
+                      className="min-h-[44px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
                     >
                       <RefreshCw size={12} className={retryingOfflineId === item.id ? 'animate-spin' : ''} />
                       {retryingOfflineId === item.id ? 'Retrying...' : 'Retry'}
@@ -347,7 +347,7 @@ export const App: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => discardFailedOfflineAction(item.id)}
-                      className="min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
+                      className="min-h-[44px] px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
                     >
                       <Trash2 size={12} />
                       Discard
@@ -369,7 +369,7 @@ export const App: React.FC = () => {
               <ArrowLeft size={16} />
               All Groups
             </button>
-            <span className="text-xs font-semibold text-slate-400">
+            <span className="text-xs font-semibold text-slate-600">
               {activeSelectedGroup.name}
             </span>
           </div>
@@ -377,7 +377,7 @@ export const App: React.FC = () => {
 
         {/* Main Content Area Based on Active Tab */}
         <main className="flex-1 w-full pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]">
-          <Suspense fallback={<div className="flex items-center justify-center p-8 text-xs font-semibold text-slate-400">Loading view...</div>}>
+          <Suspense fallback={<div className="flex items-center justify-center p-8 text-xs font-semibold text-slate-600">Loading view...</div>}>
             {activeTab === 'groups' && (
               activeSelectedGroup ? (
                 <GroupDetailView

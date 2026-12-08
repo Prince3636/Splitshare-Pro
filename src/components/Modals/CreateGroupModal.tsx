@@ -266,7 +266,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
                         <span className="text-xs font-semibold text-slate-800 truncate block">
                           {m.name}
                         </span>
-                        {m.upiId && <span className="text-[10px] text-slate-400 block truncate">{m.upiId}</span>}
+                        {m.upiId && <span className="text-[10px] text-slate-600 block truncate">{m.upiId}</span>}
                       </div>
                     </div>
                     {isSelected && <Check size={14} className="text-emerald-600 shrink-0" />}
