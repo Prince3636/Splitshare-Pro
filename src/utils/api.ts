@@ -53,8 +53,8 @@ export function formatFriendlyApiError(err: any): string {
   if (/fetch|network|offline|econnrefused|load failed|networkerror/i.test(str)) {
     return 'Service is temporarily unreachable. Please check your internet connection or try again shortly.';
   }
-  if (/timeout|timed out/i.test(str)) {
-    return 'Connection timed out. Server is taking a moment to respond, please retry.';
+  if (/timeout|timed out|abort/i.test(str) || err?.name === 'AbortError') {
+    return 'Connection timed out. Server is taking a moment to wake up, please try again.';
   }
   if (/json|syntaxerror/i.test(str)) {
     return 'Service is temporarily updating. Please refresh in a moment.';
@@ -79,8 +79,15 @@ async function apiFetch(endpoint: string, options: RequestInit = {}) {
     headers['Authorization'] = `Bearer ${token}`;
   }
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 20000);
+
   try {
-    const res = await fetch(url, { ...options, headers });
+    const res = await fetch(url, {
+      ...options,
+      headers,
+      signal: options.signal ?? controller.signal,
+    });
     const isAuthEndpoint =
       endpoint.startsWith('/api/auth/signin') ||
       endpoint.startsWith('/api/auth/signup') ||
@@ -141,9 +148,11 @@ async function apiFetch(endpoint: string, options: RequestInit = {}) {
   } catch (err: any) {
     return {
       success: false,
-      offline: true,
+      offline: err?.name === 'AbortError' ? false : true,
       error: formatFriendlyApiError(err),
     };
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 

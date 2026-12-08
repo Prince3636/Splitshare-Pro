@@ -107,12 +107,27 @@ export function getFriendlyFirebaseError(error: any, fallback: string = 'Service
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
+function withTimeout<T>(promise: Promise<T>, ms: number = 3000): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Firestore operation timed out')), ms);
+    promise
+      .then((val) => {
+        clearTimeout(timer);
+        resolve(val);
+      })
+      .catch((err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+  });
+}
+
 async function buildGoogleAccount(fbUser: FirebaseUser): Promise<UserAccount> {
   let existingProfile: Partial<UserAccount> = {};
   if (db) {
     try {
       const userDocRef = doc(db, 'users', fbUser.uid);
-      const userDoc = await getDoc(userDocRef);
+      const userDoc = await withTimeout(getDoc(userDocRef), 3000);
       if (userDoc.exists()) {
         existingProfile = userDoc.data() as Partial<UserAccount>;
       }
@@ -143,7 +158,7 @@ async function buildGoogleAccount(fbUser: FirebaseUser): Promise<UserAccount> {
   if (db) {
     try {
       const userDocRef = doc(db, 'users', fbUser.uid);
-      await setDoc(userDocRef, firestoreProfile, { merge: true });
+      await withTimeout(setDoc(userDocRef, firestoreProfile, { merge: true }), 3000);
     } catch (err) {
       console.warn('Error saving to Firestore:', err);
     }
@@ -288,12 +303,12 @@ export async function signUpWithEmail(data: {
         : [],
     };
 
-    // Persist in Firestore (without ephemeral idToken)
+    // Persist in Firestore (without ephemeral idToken; timeout so login never hangs)
     if (db) {
       try {
         const { idToken: _omit, ...firestoreProfile } = account;
         const userDocRef = doc(db, 'users', fbUser.uid);
-        await setDoc(userDocRef, firestoreProfile, { merge: true });
+        await withTimeout(setDoc(userDocRef, firestoreProfile, { merge: true }), 3000);
       } catch (err) {
         console.warn('Error saving to Firestore:', err);
       }
@@ -348,11 +363,11 @@ export async function signInWithEmail(
       createdAt: new Date().toISOString(),
     };
 
-    // Fetch details from Firestore if available
+    // Fetch details from Firestore if available (bounded timeout so login never hangs)
     if (db) {
       try {
         const userDocRef = doc(db, 'users', fbUser.uid);
-        const userDoc = await getDoc(userDocRef);
+        const userDoc = await withTimeout(getDoc(userDocRef), 3000);
         if (userDoc.exists()) {
           const data = userDoc.data() as UserAccount;
           account = {

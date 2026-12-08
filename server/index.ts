@@ -684,6 +684,13 @@ app.post('/api/auth/signin', authLimiter, async (req: Request, res: Response) =>
       return res.status(401).json({ success: false, error: 'Invalid email or password.' });
     }
 
+    if (!found.password) {
+      return res.status(401).json({
+        success: false,
+        error: 'This account uses Google Sign-In. Please tap "Continue with Google" above.',
+      });
+    }
+
     const isMatch = await bcrypt.compare(password, found.password);
     if (!isMatch) {
       return res.status(401).json({ success: false, error: 'Invalid email or password.' });

@@ -148,37 +148,39 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     }
 
     setLoading(true);
-
-    if (isFirebaseConfigured()) {
-      try {
-        const fbRes = await signInWithEmail(cleanEmail, loginPassword);
-        if (fbRes.success && fbRes.account) {
-          if (!fbRes.emailVerified) {
-            setVerificationBanner(
-              'Your email is not yet verified. Please check your inbox for the verification link.'
-            );
-          }
-          if (onSetAccount) {
-            const syncRes = await Promise.resolve(onSetAccount(fbRes.account));
-            if (syncRes && syncRes.success === false) {
-              setErrorMsg(syncRes.error || 'Could not complete sign-in with backend.');
-              setLoading(false);
+    try {
+      if (isFirebaseConfigured()) {
+        try {
+          const fbRes = await signInWithEmail(cleanEmail, loginPassword);
+          if (fbRes.success && fbRes.account) {
+            if (!fbRes.emailVerified) {
+              setVerificationBanner(
+                'Your email is not yet verified. Please check your inbox for the verification link.'
+              );
+            }
+            if (onSetAccount) {
+              const syncRes = await Promise.resolve(onSetAccount(fbRes.account));
+              if (syncRes && syncRes.success === false) {
+                setErrorMsg(syncRes.error || 'Could not complete sign-in with backend.');
+                return;
+              }
               return;
             }
-            setLoading(false);
-            return;
           }
+        } catch (err) {
+          // Fall back to local/backend store
         }
-      } catch (err) {
-        // Fall back to local store
       }
-    }
 
-    // Local / Backend Store sign-in
-    const res = await onSignIn(cleanEmail, loginPassword);
-    setLoading(false);
-    if (!res.success) {
-      setErrorMsg(res.error || 'Invalid email or password.');
+      // Local / Backend Store sign-in
+      const res = await onSignIn(cleanEmail, loginPassword);
+      if (!res.success) {
+        setErrorMsg(res.error || 'Invalid email or password.');
+      }
+    } catch (e: any) {
+      setErrorMsg(e?.message || 'Sign-in failed. Please try again.');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -204,56 +206,58 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     const autoUsername = cleanEmail.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '') || 'user';
 
     setLoading(true);
+    try {
+      // If Firebase is configured, register through Firebase Auth + send verification link
+      if (isFirebaseConfigured()) {
+        try {
+          const fbRes = await signUpWithEmail({
+            email: cleanEmail,
+            password,
+            name: cleanName,
+            username: autoUsername,
+            upiId: upiId.trim() || undefined,
+            avatar,
+          });
 
-    // If Firebase is configured, register through Firebase Auth + send verification link
-    if (isFirebaseConfigured()) {
-      try {
-        const fbRes = await signUpWithEmail({
-          email: cleanEmail,
-          password,
-          name: cleanName,
-          username: autoUsername,
-          upiId: upiId.trim() || undefined,
-          avatar,
-        });
-
-        if (fbRes.success && fbRes.account) {
-          setVerificationBanner(
-            '✉️ Verification link sent to your email! Please verify your inbox to protect your account.'
-          );
-          if (onSetAccount) {
-            const syncRes = await Promise.resolve(onSetAccount(fbRes.account));
-            if (syncRes && syncRes.success === false) {
-              setErrorMsg(syncRes.error || 'Account created in Firebase, but backend sync failed.');
+          if (fbRes.success && fbRes.account) {
+            setVerificationBanner(
+              '✉️ Verification link sent to your email! Please verify your inbox to protect your account.'
+            );
+            if (onSetAccount) {
+              const syncRes = await Promise.resolve(onSetAccount(fbRes.account));
+              if (syncRes && syncRes.success === false) {
+                setErrorMsg(syncRes.error || 'Account created in Firebase, but backend sync failed.');
+              }
             }
+            return;
+          } else if (fbRes.error) {
+            setErrorMsg(fbRes.error);
+            return;
           }
-          setLoading(false);
-          return;
-        } else if (fbRes.error) {
-          setErrorMsg(fbRes.error);
-          setLoading(false);
-          return;
+        } catch (err: any) {
+          console.warn('Firebase signup failed, falling back:', err);
         }
-      } catch (err: any) {
-        console.warn('Firebase signup failed, falling back:', err);
       }
-    }
 
-    // Default fast store signup
-    const res = await onSignUp({
-      name: cleanName,
-      username: autoUsername,
-      email: cleanEmail,
-      password,
-      upiId: upiId.trim() || undefined,
-      avatar,
-    });
+      // Default fast store signup
+      const res = await onSignUp({
+        name: cleanName,
+        username: autoUsername,
+        email: cleanEmail,
+        password,
+        upiId: upiId.trim() || undefined,
+        avatar,
+      });
 
-    setLoading(false);
-    if (!res.success) {
-      setErrorMsg(res.error || 'Failed to create account.');
-    } else {
-      setSuccessMsg('Account created successfully! Welcome to SplitShare.');
+      if (!res.success) {
+        setErrorMsg(res.error || 'Failed to create account.');
+      } else {
+        setSuccessMsg('Account created successfully! Welcome to SplitShare.');
+      }
+    } catch (e: any) {
+      setErrorMsg(e?.message || 'Sign-up failed. Please try again.');
+    } finally {
+      setLoading(false);
     }
   };
 
