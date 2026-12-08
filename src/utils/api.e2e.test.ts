@@ -530,6 +530,121 @@ describe('Phase 3, 4 & 5 Audit: Backend API & WebSocket E2E Integration Tests', 
     });
     expect(okCors.headers.get('access-control-allow-origin')).toBe('https://split-share-puce.vercel.app');
 
+    // BUG-14: Edit & Delete expense with creator/payer auth, split validation, approval reset, and zero-sum recomputation
+    const bug14Create = await api(
+      '/api/expenses',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          groupId,
+          title: 'Editable Dinner',
+          amount: 400,
+          paidById: userAId,
+          category: 'food',
+          splitType: 'EQUAL',
+          requiresApproval: true,
+          splits: [
+            { memberId: userAId, amount: 200 },
+            { memberId: userBId, amount: 200 },
+          ],
+        }),
+      },
+      tokenA
+    );
+    expect(bug14Create.status).toBe(200);
+    const editableId = bug14Create.json.expense.id;
+
+    // User B accepts -> becomes CONFIRMED
+    const acceptBeforeEdit = await api(
+      `/api/expenses/${editableId}/respond`,
+      { method: 'POST', body: JSON.stringify({ status: 'ACCEPTED' }) },
+      tokenB
+    );
+    expect(acceptBeforeEdit.status).toBe(200);
+    expect(acceptBeforeEdit.json.expense.status).toBe('CONFIRMED');
+
+    // Outsider User C cannot edit or delete -> 403
+    const outsiderEdit = await api(
+      `/api/expenses/${editableId}`,
+      { method: 'PATCH', body: JSON.stringify({ title: 'Hacked' }) },
+      tokenC
+    );
+    expect(outsiderEdit.status).toBe(403);
+    const outsiderDelete = await api(`/api/expenses/${editableId}`, { method: 'DELETE' }, tokenC);
+    expect(outsiderDelete.status).toBe(403);
+
+    // Non-creator / non-payer User B cannot edit or delete -> 403
+    const nonCreatorEdit = await api(
+      `/api/expenses/${editableId}`,
+      { method: 'PATCH', body: JSON.stringify({ title: 'Unauthorized' }) },
+      tokenB
+    );
+    expect(nonCreatorEdit.status).toBe(403);
+    const nonCreatorDelete = await api(`/api/expenses/${editableId}`, { method: 'DELETE' }, tokenB);
+    expect(nonCreatorDelete.status).toBe(403);
+
+    // Negative split on PATCH rejected -> 400
+    const negPatch = await api(
+      `/api/expenses/${editableId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({
+          amount: 500,
+          splits: [
+            { memberId: userAId, amount: 600 },
+            { memberId: userBId, amount: -100 },
+          ],
+        }),
+      },
+      tokenA
+    );
+    expect(negPatch.status).toBe(400);
+
+    // Exact split mismatch on PATCH rejected -> 400
+    const mismatchPatch = await api(
+      `/api/expenses/${editableId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({
+          amount: 500,
+          splits: [
+            { memberId: userAId, amount: 250 },
+            { memberId: userBId, amount: 249 },
+          ],
+        }),
+      },
+      tokenA
+    );
+    expect(mismatchPatch.status).toBe(400);
+
+    // Valid edit resets approvals to PENDING and updates amount/title
+    const validPatch = await api(
+      `/api/expenses/${editableId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({
+          title: 'Editable Dinner v2',
+          amount: 600,
+          splits: [
+            { memberId: userAId, amount: 300 },
+            { memberId: userBId, amount: 300 },
+          ],
+        }),
+      },
+      tokenA
+    );
+    expect(validPatch.status).toBe(200);
+    expect(validPatch.json.expense.title).toBe('Editable Dinner v2');
+    expect(validPatch.json.expense.amount).toBe(600);
+    expect(validPatch.json.expense.status).toBe('PENDING_APPROVAL');
+    expect(validPatch.json.expense.approvals[userBId].status).toBe('PENDING');
+
+    // Creator User A deletes the expense -> disappears cleanly & keeps prior group balances untouched
+    const validDelete = await api(`/api/expenses/${editableId}`, { method: 'DELETE' }, tokenA);
+    expect(validDelete.status).toBe(200);
+    const stateAfterDel = await api('/api/state', {}, tokenA);
+    expect(stateAfterDel.json.data.expenses.some((e: any) => e.id === editableId)).toBe(false);
+
     // BUG-10: Block leaving group or deleting account while user has unsettled non-zero balance
     const balExp = await api(
       '/api/expenses',

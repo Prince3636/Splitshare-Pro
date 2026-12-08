@@ -213,6 +213,19 @@ export async function apiAddExpense(expenseData: any) {
   });
 }
 
+export async function apiUpdateExpense(expenseId: string, expenseData: any) {
+  return apiFetch(`/api/expenses/${expenseId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(expenseData),
+  });
+}
+
+export async function apiDeleteExpense(expenseId: string) {
+  return apiFetch(`/api/expenses/${expenseId}`, {
+    method: 'DELETE',
+  });
+}
+
 export async function apiRespondApproval(expenseId: string, status: string, queryNote?: string) {
   return apiFetch(`/api/expenses/${expenseId}/respond`, {
     method: 'POST',

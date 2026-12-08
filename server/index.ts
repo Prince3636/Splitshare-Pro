@@ -1077,64 +1077,77 @@ app.post('/api/invites/:id/decline', requireAuth, (req: AuthenticatedRequest, re
   res.json({ success: true });
 });
 
+function validateExpensePayload(expenseData: any, group: any, callerId: string): {
+  valid: true;
+  totalAmount: number;
+  actualPayerId: string;
+} | {
+  valid: false;
+  status: number;
+  error: string;
+} {
+  const title = typeof expenseData?.title === 'string' ? expenseData.title.trim() : '';
+  if (!title) {
+    return { valid: false, status: 400, error: 'Expense title is required.' };
+  }
+
+  const totalAmount = Number(expenseData.amount);
+  if (!Number.isFinite(totalAmount) || totalAmount <= 0) {
+    return { valid: false, status: 400, error: 'Valid positive finite expense amount is required.' };
+  }
+
+  const actualPayerId = expenseData.paidById ? String(expenseData.paidById) : callerId;
+  if (!(group.members || []).some((m: any) => m.id === actualPayerId)) {
+    return { valid: false, status: 400, error: 'Selected payer must be a member of this group.' };
+  }
+
+  if (Array.isArray(expenseData.splits) && expenseData.splits.length > 0) {
+    let sumSplitsPaise = 0;
+    for (const s of expenseData.splits) {
+      const sAmt = Number(s?.amount);
+      if (!Number.isFinite(sAmt) || sAmt < 0) {
+        return { valid: false, status: 400, error: 'Individual split amounts cannot be negative or invalid.' };
+      }
+      if (s?.percentage !== undefined) {
+        const sPct = Number(s.percentage);
+        if (!Number.isFinite(sPct) || sPct < 0) {
+          return { valid: false, status: 400, error: 'Individual split percentages cannot be negative.' };
+        }
+      }
+      if (!s?.memberId || !(group.members || []).some((m: any) => m.id === s.memberId)) {
+        return { valid: false, status: 400, error: 'All split participants must be members of this group.' };
+      }
+      sumSplitsPaise += Math.round(sAmt * 100);
+    }
+
+    const totalPaise = Math.round(totalAmount * 100);
+    if (sumSplitsPaise !== totalPaise) {
+      return {
+        valid: false,
+        status: 400,
+        error: `Sum of splits (₹${(sumSplitsPaise / 100).toFixed(2)}) must match total amount (₹${totalAmount.toFixed(2)}).`,
+      };
+    }
+  }
+
+  return { valid: true, totalAmount, actualPayerId };
+}
+
 // Add Expense (Validates Amount > 0 and Sum of Splits)
 app.post('/api/expenses', requireAuth, (req: AuthenticatedRequest, res: Response) => {
   const expenseData = req.body;
   const callerId = req.user!.id;
-
-  const totalAmount = Number(expenseData.amount);
-  if (!Number.isFinite(totalAmount) || totalAmount <= 0) {
-    return res.status(400).json({ success: false, error: 'Valid positive finite expense amount is required.' });
-  }
 
   const group = (db.groups || []).find((g: any) => g.id === expenseData.groupId);
   if (!group || !(group.members || []).some((m: any) => m.id === callerId)) {
     return res.status(403).json({ success: false, error: 'You are not a member of this group.' });
   }
 
-  // Validate selected payer (paidById) is a valid member of this group; default to callerId
-  const actualPayerId = expenseData.paidById ? String(expenseData.paidById) : callerId;
-  if (!(group.members || []).some((m: any) => m.id === actualPayerId)) {
-    return res.status(400).json({ success: false, error: 'Selected payer must be a member of this group.' });
+  const validation = validateExpensePayload(expenseData, group, callerId);
+  if (!validation.valid) {
+    return res.status(validation.status).json({ success: false, error: validation.error });
   }
-
-  // Split-sum & non-negative verification (exact integer paise)
-  if (Array.isArray(expenseData.splits) && expenseData.splits.length > 0) {
-    let sumSplitsPaise = 0;
-    for (const s of expenseData.splits) {
-      const sAmt = Number(s?.amount);
-      if (!Number.isFinite(sAmt) || sAmt < 0) {
-        return res.status(400).json({
-          success: false,
-          error: 'Individual split amounts cannot be negative or invalid.',
-        });
-      }
-      if (s?.percentage !== undefined) {
-        const sPct = Number(s.percentage);
-        if (!Number.isFinite(sPct) || sPct < 0) {
-          return res.status(400).json({
-            success: false,
-            error: 'Individual split percentages cannot be negative.',
-          });
-        }
-      }
-      if (!s?.memberId || !(group.members || []).some((m: any) => m.id === s.memberId)) {
-        return res.status(400).json({
-          success: false,
-          error: 'All split participants must be members of this group.',
-        });
-      }
-      sumSplitsPaise += Math.round(sAmt * 100);
-    }
-
-    const totalPaise = Math.round(totalAmount * 100);
-    if (Math.abs(sumSplitsPaise - totalPaise) > 1) {
-      return res.status(400).json({
-        success: false,
-        error: `Sum of splits (₹${(sumSplitsPaise / 100).toFixed(2)}) must match total amount (₹${totalAmount.toFixed(2)}).`,
-      });
-    }
-  }
+  const { totalAmount, actualPayerId } = validation;
 
   const isApprovalReq = Boolean(expenseData.requiresApproval);
   const approvals: Record<string, any> = {};
@@ -1204,6 +1217,143 @@ app.post('/api/expenses', requireAuth, (req: AuthenticatedRequest, res: Response
   broadcastScopedState();
 
   res.json({ success: true, expense: newExpense });
+});
+
+// Edit Expense (Creator or Payer Only; Resets Approvals if Required)
+app.patch('/api/expenses/:id', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  const updates = req.body || {};
+  const callerId = req.user!.id;
+
+  const expenseIdx = (db.expenses || []).findIndex((e: any) => e.id === id);
+  if (expenseIdx === -1) {
+    return res.status(404).json({ success: false, error: 'Expense not found.' });
+  }
+  const existing = db.expenses[expenseIdx];
+
+  const group = (db.groups || []).find((g: any) => g.id === existing.groupId);
+  if (!group || !(group.members || []).some((m: any) => m.id === callerId)) {
+    return res.status(403).json({ success: false, error: 'You are not a member of this group.' });
+  }
+
+  const isCreatorOrPayer =
+    (existing.createdBy && existing.createdBy === callerId) || existing.paidById === callerId;
+  if (!isCreatorOrPayer) {
+    return res.status(403).json({ success: false, error: 'Only the expense creator or payer can edit this expense.' });
+  }
+
+  const mergedPayload = {
+    groupId: existing.groupId,
+    title: updates.title !== undefined ? updates.title : existing.title,
+    amount: updates.amount !== undefined ? updates.amount : existing.amount,
+    currency: updates.currency !== undefined ? updates.currency : existing.currency,
+    originalAmount: updates.originalAmount !== undefined ? updates.originalAmount : existing.originalAmount,
+    exchangeRate: updates.exchangeRate !== undefined ? updates.exchangeRate : existing.exchangeRate,
+    paidById: updates.paidById !== undefined ? updates.paidById : existing.paidById,
+    category: updates.category !== undefined ? updates.category : existing.category,
+    splitType: updates.splitType !== undefined ? updates.splitType : existing.splitType,
+    splits: updates.splits !== undefined ? updates.splits : existing.splits,
+    requiresApproval: updates.requiresApproval !== undefined ? updates.requiresApproval : existing.requiresApproval,
+    notes: updates.notes !== undefined ? updates.notes : existing.notes,
+  };
+
+  const validation = validateExpensePayload(mergedPayload, group, callerId);
+  if (!validation.valid) {
+    return res.status(validation.status).json({ success: false, error: validation.error });
+  }
+  const { totalAmount, actualPayerId } = validation;
+
+  const isApprovalReq = Boolean(mergedPayload.requiresApproval);
+  const resetApprovals: Record<string, any> = {};
+  const newNotifs: any[] = [];
+  const payerAccount = (db.accounts || []).find((a: any) => a.id === actualPayerId);
+  const payerMember = (group.members || []).find((m: any) => m.id === actualPayerId);
+  const payerName = payerAccount?.name || payerMember?.name || 'Someone';
+  const cleanTitle = String(mergedPayload.title).trim();
+
+  if (isApprovalReq && Array.isArray(mergedPayload.splits)) {
+    mergedPayload.splits.forEach((s: any) => {
+      if (s.memberId !== actualPayerId) {
+        resetApprovals[s.memberId] = {
+          memberId: s.memberId,
+          status: 'PENDING',
+        };
+        newNotifs.push({
+          id: 'notif_' + crypto.randomUUID(),
+          recipientUserId: s.memberId,
+          type: 'BILL_APPROVAL',
+          title: 'Updated Bill Needs Approval 🧾',
+          message: `${payerName} updated "${cleanTitle}" in ${group.name} (Your share: ₹${Number(s.amount).toFixed(0)})`,
+          groupId: group.id,
+          relatedId: existing.id,
+          createdAt: new Date().toISOString(),
+          read: false,
+        });
+      }
+    });
+  }
+
+  const updatedExpense = {
+    ...existing,
+    title: cleanTitle,
+    amount: totalAmount,
+    currency: mergedPayload.currency || 'INR',
+    originalAmount: mergedPayload.currency && mergedPayload.currency !== 'INR' && mergedPayload.originalAmount
+      ? Number(mergedPayload.originalAmount)
+      : undefined,
+    exchangeRate: mergedPayload.currency && mergedPayload.currency !== 'INR' && mergedPayload.exchangeRate
+      ? Number(mergedPayload.exchangeRate)
+      : undefined,
+    paidById: actualPayerId,
+    category: mergedPayload.category || 'other',
+    splitType: mergedPayload.splitType || 'EQUAL',
+    splits: mergedPayload.splits,
+    requiresApproval: isApprovalReq,
+    notes: typeof mergedPayload.notes === 'string' ? mergedPayload.notes.trim() : '',
+    createdBy: existing.createdBy || existing.paidById,
+    updatedAt: new Date().toISOString(),
+    status: isApprovalReq && Object.keys(resetApprovals).length > 0 ? 'PENDING_APPROVAL' : 'CONFIRMED',
+    approvals: resetApprovals,
+  };
+
+  db.expenses[expenseIdx] = updatedExpense;
+  if (newNotifs.length > 0) {
+    db.notifications.unshift(...newNotifs);
+  }
+  saveDatabase();
+  broadcastScopedState();
+
+  res.json({ success: true, expense: updatedExpense });
+});
+
+// Delete Expense (Creator or Payer Only)
+app.delete('/api/expenses/:id', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  const callerId = req.user!.id;
+
+  const expenseIdx = (db.expenses || []).findIndex((e: any) => e.id === id);
+  if (expenseIdx === -1) {
+    return res.status(404).json({ success: false, error: 'Expense not found.' });
+  }
+  const existing = db.expenses[expenseIdx];
+
+  const group = (db.groups || []).find((g: any) => g.id === existing.groupId);
+  if (!group || !(group.members || []).some((m: any) => m.id === callerId)) {
+    return res.status(403).json({ success: false, error: 'You are not a member of this group.' });
+  }
+
+  const isCreatorOrPayer =
+    (existing.createdBy && existing.createdBy === callerId) || existing.paidById === callerId;
+  if (!isCreatorOrPayer) {
+    return res.status(403).json({ success: false, error: 'Only the expense creator or payer can delete this expense.' });
+  }
+
+  db.expenses.splice(expenseIdx, 1);
+  db.notifications = (db.notifications || []).filter((n: any) => n.relatedId !== id);
+  saveDatabase();
+  broadcastScopedState();
+
+  res.json({ success: true });
 });
 
 // Respond to Bill Approval

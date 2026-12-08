@@ -68,7 +68,9 @@ export interface Expense {
   originalAmount?: number;
   exchangeRate?: number;
   paidById: string;
+  createdBy?: string;
   date: string;
+  updatedAt?: string;
   category: 'food' | 'travel' | 'stay' | 'groceries' | 'entertainment' | 'utilities' | 'other';
   splitType: SplitType;
   splits: SplitItem[];

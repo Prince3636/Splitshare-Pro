@@ -442,4 +442,72 @@ describe('Phase 2 Audit: Calculation Correctness & Mathematical Invariants', () 
     expect(sample.startsWith('e_')).toBe(true);
     expect(sample.length).toBeGreaterThan(10);
   });
+
+  it('maintains zero-sum balance invariants after editing and deleting an expense (BUG-14)', () => {
+    const members = ['A', 'B', 'C'];
+    const initialExpenses: Expense[] = [
+      makeExpense({
+        id: 'e_edit_1',
+        groupId: 'g1',
+        title: 'Dinner',
+        amount: 300,
+        paidById: 'A',
+        category: 'food',
+        splitType: 'EQUAL',
+        splits: [
+          { memberId: 'A', amount: 100 },
+          { memberId: 'B', amount: 100 },
+          { memberId: 'C', amount: 100 },
+        ],
+      }),
+      makeExpense({
+        id: 'e_edit_2',
+        groupId: 'g1',
+        title: 'Cab',
+        amount: 150,
+        paidById: 'B',
+        category: 'travel',
+        splitType: 'EQUAL',
+        splits: [
+          { memberId: 'A', amount: 50 },
+          { memberId: 'B', amount: 50 },
+          { memberId: 'C', amount: 50 },
+        ],
+      }),
+    ];
+
+    // Before edit: A = +150, B = 0, C = -150
+    const before = calculateBalances(members, initialExpenses, []);
+    expect(sumBalances(before.netBalances)).toBe(0);
+    expect(before.netBalances['A']).toBe(150);
+
+    // Edit e_edit_1 from 300 (paid by A) -> 450 (paid by C) with exact split
+    const editedExpenses: Expense[] = [
+      {
+        ...initialExpenses[0],
+        amount: 450,
+        paidById: 'C',
+        splitType: 'EXACT',
+        splits: [
+          { memberId: 'A', amount: 150 },
+          { memberId: 'B', amount: 150 },
+          { memberId: 'C', amount: 150 },
+        ],
+      },
+      initialExpenses[1],
+    ];
+    const afterEdit = calculateBalances(members, editedExpenses, []);
+    expect(sumBalances(afterEdit.netBalances)).toBe(0);
+    expect(afterEdit.netBalances['A']).toBe(-200);
+    expect(afterEdit.netBalances['B']).toBe(-50);
+    expect(afterEdit.netBalances['C']).toBe(250);
+
+    // Delete e_edit_1 -> only e_edit_2 (150 paid by B) remains
+    const afterDeleteExpenses = editedExpenses.filter((e) => e.id !== 'e_edit_1');
+    const afterDelete = calculateBalances(members, afterDeleteExpenses, []);
+    expect(sumBalances(afterDelete.netBalances)).toBe(0);
+    expect(afterDelete.netBalances['A']).toBe(-50);
+    expect(afterDelete.netBalances['B']).toBe(100);
+    expect(afterDelete.netBalances['C']).toBe(-50);
+  });
 });

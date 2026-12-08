@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Group, Member, SplitType, SplitItem } from '../../types';
+import { Group, Member, SplitType, SplitItem, Expense } from '../../types';
 import { X, Check, AlertCircle, ShieldCheck, ShieldAlert, Users, PieChart, Calculator, Globe, Edit3 } from 'lucide-react';
 import { CATEGORY_DETAILS } from '../../utils/formatters';
 import { SUPPORTED_CURRENCIES, getCurrencyConfig, convertToINR, detectLocationCurrency } from '../../utils/currencies';
@@ -10,6 +10,8 @@ interface AddExpenseModalProps {
   group: Group;
   currentUser: Member;
   onAddExpense: (expense: any) => void;
+  editingExpense?: Expense | null;
+  onUpdateExpense?: (expenseId: string, expense: any) => Promise<{ success: boolean; error?: string } | void> | void;
 }
 
 export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
@@ -18,6 +20,8 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
   group,
   currentUser,
   onAddExpense,
+  editingExpense,
+  onUpdateExpense,
 }) => {
   const [title, setTitle] = useState('');
   const [amountStr, setAmountStr] = useState('');
@@ -31,6 +35,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
   const [requiresApproval, setRequiresApproval] = useState(true);
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const submittingRef = React.useRef(false);
 
   // Participating members for Equal split
@@ -78,21 +83,10 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
   // Reset or initialize state when modal opens
   useEffect(() => {
     if (isOpen) {
-      setTitle('');
-      setAmountStr('');
-      setNotes('');
-      setCategory('food');
-      setSplitType('EQUAL');
-      setExactAmounts({});
-      setRequiresApproval(true);
       setIsSubmitting(false);
+      setSubmitError(null);
       submittingRef.current = false;
-      setPaidById(currentUser.id);
-      setSelectedMemberIds(group.members.map((m) => m.id));
-      setCurrency(currentUser.preferredCurrency || detectLocationCurrency().currencyCode || 'INR');
-      setCustomRateStr('');
-      setShowRateEdit(false);
-      
+
       // Default equal percentages summing to exactly 100.0%
       const initialPcts: Record<string, string> = {};
       if (group.members.length > 0) {
@@ -105,9 +99,60 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
           initialPcts[m.id] = pct.toFixed(1);
         });
       }
-      setPercentages(initialPcts);
+
+      if (editingExpense) {
+        const expCurr = editingExpense.currency || 'INR';
+        const displayAmt =
+          expCurr !== 'INR' && editingExpense.originalAmount
+            ? editingExpense.originalAmount
+            : editingExpense.amount;
+
+        setTitle(editingExpense.title);
+        setAmountStr(String(displayAmt));
+        setNotes(editingExpense.notes || '');
+        setCategory(editingExpense.category || 'food');
+        setSplitType(editingExpense.splitType || 'EQUAL');
+        setRequiresApproval(Boolean(editingExpense.requiresApproval));
+        setPaidById(editingExpense.paidById || currentUser.id);
+        setCurrency(expCurr);
+        setCustomRateStr(editingExpense.exchangeRate ? String(editingExpense.exchangeRate) : '');
+        setShowRateEdit(Boolean(editingExpense.exchangeRate && expCurr !== 'INR'));
+
+        const splitMemberIds = (editingExpense.splits || []).map((s) => s.memberId);
+        setSelectedMemberIds(splitMemberIds.length > 0 ? splitMemberIds : group.members.map((m) => m.id));
+
+        const prefillExact: Record<string, string> = {};
+        const prefillPct: Record<string, string> = { ...initialPcts };
+        const rate = expCurr !== 'INR' && editingExpense.exchangeRate ? editingExpense.exchangeRate : 1;
+
+        (editingExpense.splits || []).forEach((s) => {
+          const scaledAmt = expCurr !== 'INR' ? Math.round((s.amount / rate) * 100) / 100 : s.amount;
+          prefillExact[s.memberId] = String(scaledAmt);
+          if (s.percentage !== undefined) {
+            prefillPct[s.memberId] = Number(s.percentage).toFixed(1);
+          } else if (editingExpense.amount > 0) {
+            prefillPct[s.memberId] = ((s.amount / editingExpense.amount) * 100).toFixed(1);
+          }
+        });
+        setExactAmounts(prefillExact);
+        setPercentages(prefillPct);
+      } else {
+        setTitle('');
+        setAmountStr('');
+        setNotes('');
+        setCategory('food');
+        setSplitType('EQUAL');
+        setExactAmounts({});
+        setRequiresApproval(true);
+        setPaidById(currentUser.id);
+        setSelectedMemberIds(group.members.map((m) => m.id));
+        setCurrency(currentUser.preferredCurrency || detectLocationCurrency().currencyCode || 'INR');
+        setCustomRateStr('');
+        setShowRateEdit(false);
+        setPercentages(initialPcts);
+      }
     }
-  }, [isOpen, group, currentUser]);
+  }, [isOpen, group, currentUser, editingExpense]);
 
   if (!isOpen) return null;
 
@@ -204,40 +249,49 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submittingRef.current || isSubmitting) return;
+    setSubmitError(null);
 
     if (!title.trim()) {
-      alert('Please enter a description for the expense');
+      setSubmitError('Please enter a description for the expense');
       return;
     }
     if (convertedInrAmount <= 0) {
-      alert('Please enter a valid amount');
+      setSubmitError('Please enter a valid positive amount');
       return;
     }
     if (validationError) {
-      alert(validationError);
+      setSubmitError(validationError);
       return;
     }
+
+    const payload = {
+      groupId: group.id,
+      title: title.trim(),
+      amount: convertedInrAmount,
+      currency: currency !== 'INR' ? currency : 'INR',
+      originalAmount: currency !== 'INR' ? rawEnteredAmount : undefined,
+      exchangeRate: currency !== 'INR' ? activeRate : undefined,
+      paidById,
+      date: editingExpense ? editingExpense.date : new Date().toISOString(),
+      category,
+      splitType,
+      splits: computedSplits,
+      requiresApproval,
+      notes: notes.trim(),
+    };
 
     submittingRef.current = true;
     setIsSubmitting(true);
     try {
-      await Promise.resolve(
-        onAddExpense({
-          groupId: group.id,
-          title: title.trim(),
-          amount: convertedInrAmount,
-          currency: currency !== 'INR' ? currency : undefined,
-          originalAmount: currency !== 'INR' ? rawEnteredAmount : undefined,
-          exchangeRate: currency !== 'INR' ? activeRate : undefined,
-          paidById,
-          date: new Date().toISOString(),
-          category,
-          splitType,
-          splits: computedSplits,
-          requiresApproval,
-          notes: notes.trim(),
-        })
-      );
+      if (editingExpense && onUpdateExpense) {
+        const res = await Promise.resolve(onUpdateExpense(editingExpense.id, payload));
+        if (res && res.success === false) {
+          setSubmitError(res.error || 'Could not update expense');
+          return;
+        }
+      } else {
+        await Promise.resolve(onAddExpense(payload));
+      }
       onClose();
     } finally {
       submittingRef.current = false;
@@ -249,14 +303,16 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Add New Expense"
+      aria-label={editingExpense ? 'Edit Expense' : 'Add New Expense'}
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs transition-all"
     >
       <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[90dvh] flex flex-col overflow-hidden animate-in slide-in-from-bottom-6 duration-200">
         {/* Modal Header */}
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
           <div>
-            <h2 className="text-base font-bold text-slate-900">Add New Expense</h2>
+            <h2 className="text-base font-bold text-slate-900">
+              {editingExpense ? 'Edit Expense' : 'Add New Expense'}
+            </h2>
             <p className="text-xs text-slate-500 font-medium">{group.name}</p>
           </div>
           <button
@@ -654,7 +710,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
           </div>
 
           {/* Approval System Toggle */}
-          <div className="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-3.5">
+          <div className="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-3.5 space-y-2">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-2.5">
                 {requiresApproval ? (
@@ -679,7 +735,19 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                 <div className="w-10 h-5 bg-slate-300 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
               </label>
             </div>
+            {editingExpense && requiresApproval && (
+              <p className="text-[11px] font-semibold text-amber-900 bg-amber-100/80 rounded-lg px-2.5 py-1.5">
+                Editing an approval-required bill resets all member approvals to Pending.
+              </p>
+            )}
           </div>
+
+          {submitError && (
+            <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700 flex items-center gap-2">
+              <AlertCircle size={15} className="shrink-0" />
+              <span>{submitError}</span>
+            </div>
+          )}
         </form>
 
         {/* Modal Actions */}
@@ -700,7 +768,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
             <Check size={16} />
             {isSubmitting
               ? 'Saving...'
-              : `Add Expense ${rawEnteredAmount > 0 ? `(${currConfig.symbol}${rawEnteredAmount.toLocaleString('en-US')}${currency !== 'INR' ? ` ≈ ₹${convertedInrAmount.toLocaleString('en-IN')}` : ''})` : ''}`}
+              : `${editingExpense ? 'Save Changes' : 'Add Expense'} ${rawEnteredAmount > 0 ? `(${currConfig.symbol}${rawEnteredAmount.toLocaleString('en-US')}${currency !== 'INR' ? ` ≈ ₹${convertedInrAmount.toLocaleString('en-IN')}` : ''})` : ''}`}
           </button>
         </div>
       </div>

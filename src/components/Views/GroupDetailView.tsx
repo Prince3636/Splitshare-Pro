@@ -30,7 +30,8 @@ import {
   X,
   Image as ImageIcon,
   Send,
-  Paperclip
+  Paperclip,
+  Edit3
 } from 'lucide-react';
 import { generateWhatsAppNudge } from '../../utils/whatsapp';
 import { generateGroupWhatsAppSummary, downloadGroupCSV } from '../../utils/exportSummary';
@@ -53,6 +54,8 @@ interface GroupDetailViewProps {
   onAcceptApproval: (expenseId: string) => void;
   onOpenInviteModal: () => void;
   onSendReminder: (expenseId: string, memberId: string) => Promise<{ success: boolean; error?: string }> | void;
+  onEditExpense?: (expense: Expense) => void;
+  onDeleteExpense?: (expenseId: string) => Promise<{ success: boolean; error?: string }> | void;
   onDeleteGroup: (groupId: string) => void;
   onLeaveGroup: (groupId: string) => void;
 }
@@ -76,12 +79,17 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
   onAcceptApproval,
   onOpenInviteModal,
   onSendReminder,
+  onEditExpense,
+  onDeleteExpense,
   onDeleteGroup,
   onLeaveGroup,
 }) => {
   const [subTab, setSubTab] = useState<GroupSubTab>('expenses');
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [expenseToDelete, setExpenseToDelete] = useState<Expense | null>(null);
+  const [isDeletingExpense, setIsDeletingExpense] = useState(false);
+  const [deleteExpenseError, setDeleteExpenseError] = useState<string | null>(null);
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [viewingProof, setViewingProof] = useState<string | null>(null);
 
@@ -549,6 +557,8 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                 // Check my approval status if pending
                 const myApproval = expense.approvals?.[currentUser.id];
                 const isPendingForMe = expense.status === 'PENDING_APPROVAL' && myApproval?.status === 'PENDING';
+                const canModifyExpense =
+                  expense.paidById === currentUser.id || expense.createdBy === currentUser.id;
 
                 return (
                   <div
@@ -617,10 +627,41 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Split Mode details pill */}
-                    <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-                      <span>Split: <strong className="text-slate-700 capitalize">{expense.splitType.toLowerCase()}</strong> across {expense.splits.length} members</span>
-                      {expense.notes && <span className="italic truncate max-w-[150px]">"{expense.notes}"</span>}
+                    {/* Split Mode details pill + Creator/Payer Edit & Delete */}
+                    <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="shrink-0">Split: <strong className="text-slate-700 capitalize">{expense.splitType.toLowerCase()}</strong> across {expense.splits.length} members</span>
+                        {expense.notes && <span className="italic truncate max-w-[130px]">"{expense.notes}"</span>}
+                      </div>
+                      {canModifyExpense && (onEditExpense || onDeleteExpense) && (
+                        <div className="flex items-center gap-1 shrink-0">
+                          {onEditExpense && (
+                            <button
+                              type="button"
+                              onClick={() => onEditExpense(expense)}
+                              aria-label={`Edit ${expense.title}`}
+                              className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold inline-flex items-center gap-1 transition-colors"
+                            >
+                              <Edit3 size={12} />
+                              Edit
+                            </button>
+                          )}
+                          {onDeleteExpense && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeleteExpenseError(null);
+                                setExpenseToDelete(expense);
+                              }}
+                              aria-label={`Delete ${expense.title}`}
+                              className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold inline-flex items-center gap-1 transition-colors"
+                            >
+                              <Trash2 size={12} />
+                              Delete
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     {/* Actionable Prompt if CURRENT USER needs to accept or query this bill */}
@@ -1126,6 +1167,90 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
           Add Bill
         </button>
       </div>
+
+      {/* In-App Delete Expense Confirmation Dialog */}
+      {expenseToDelete && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm Delete Expense"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-xs transition-all"
+          onClick={() => {
+            if (!isDeletingExpense) setExpenseToDelete(null);
+          }}
+        >
+          <div
+            className="w-full max-w-sm bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:pb-5 space-y-4 animate-in slide-in-from-bottom-6 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2 text-rose-600">
+                <AlertTriangle size={20} />
+                <h3 className="text-base font-bold text-slate-900">Delete Expense?</h3>
+              </div>
+              <button
+                type="button"
+                disabled={isDeletingExpense}
+                onClick={() => setExpenseToDelete(null)}
+                aria-label="Close confirm delete dialog"
+                className="min-w-[44px] min-h-[44px] rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200 transition-colors"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="bg-rose-50 border border-rose-200 rounded-2xl p-3.5 text-xs text-rose-900 space-y-1">
+              <p className="font-bold text-sm">{expenseToDelete.title}</p>
+              <p>
+                Amount: <strong>{formatCurrency(expenseToDelete.amount)}</strong>
+              </p>
+              <p className="text-rose-800/90 pt-1">
+                Deleting this expense removes it for all group members and recalculates group balances immediately.
+              </p>
+            </div>
+
+            {deleteExpenseError && (
+              <p role="alert" className="text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                {deleteExpenseError}
+              </p>
+            )}
+
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={isDeletingExpense}
+                onClick={() => setExpenseToDelete(null)}
+                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingExpense}
+                onClick={async () => {
+                  if (!onDeleteExpense || !expenseToDelete) return;
+                  setIsDeletingExpense(true);
+                  setDeleteExpenseError(null);
+                  try {
+                    const res = await Promise.resolve(onDeleteExpense(expenseToDelete.id));
+                    if (res && res.success === false) {
+                      setDeleteExpenseError(res.error || 'Could not delete expense.');
+                      return;
+                    }
+                    setExpenseToDelete(null);
+                  } finally {
+                    setIsDeletingExpense(false);
+                  }
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 transition-all"
+              >
+                <Trash2 size={14} />
+                {isDeletingExpense ? 'Deleting...' : 'Delete Expense'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Two-step Delete Group Confirmation Modal (Creator Only) */}
       <DeleteGroupModal

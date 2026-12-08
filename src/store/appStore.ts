@@ -23,6 +23,8 @@ import {
   apiAcceptInvite,
   apiDeclineInvite,
   apiAddExpense,
+  apiUpdateExpense,
+  apiDeleteExpense,
   apiRespondApproval,
   apiSendReminder,
   apiRecordSettlement,
@@ -332,9 +334,19 @@ export function useAppStore(currentAccount: UserAccount | null) {
   };
 
   const addExpense = (expenseData: Omit<Expense, 'id' | 'status' | 'approvals'>) => {
+    const tempId = createUniqueId('e');
     apiAddExpense(expenseData)
       .then((res) => {
-        if (res?.offline) addToOfflineQueue('ADD_EXPENSE', expenseData);
+        if (res?.offline) {
+          addToOfflineQueue('ADD_EXPENSE', expenseData);
+        } else if (res?.success && res?.expense) {
+          setState((prev: any) => ({
+            ...prev,
+            expenses: (prev.expenses || []).map((e: Expense) =>
+              e.id === tempId ? res.expense : e
+            ),
+          }));
+        }
       })
       .catch(() => {
         addToOfflineQueue('ADD_EXPENSE', expenseData);
@@ -356,7 +368,8 @@ export function useAppStore(currentAccount: UserAccount | null) {
 
     const newExpense: Expense = {
       ...expenseData,
-      id: createUniqueId('e'),
+      id: tempId,
+      createdBy: currentUser.id,
       status: isApprovalReq && Object.keys(approvals).length > 0 ? 'PENDING_APPROVAL' : 'CONFIRMED',
       approvals,
     };
@@ -367,6 +380,60 @@ export function useAppStore(currentAccount: UserAccount | null) {
     }));
 
     return newExpense;
+  };
+
+  const updateExpense = async (
+    expenseId: string,
+    updates: Partial<Expense>
+  ): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const res = await apiUpdateExpense(expenseId, updates);
+      if (!res?.success) {
+        return {
+          success: false,
+          error: res?.error || 'Could not update expense right now.',
+        };
+      }
+      if (res.expense) {
+        setState((prev: any) => ({
+          ...prev,
+          expenses: (prev.expenses || []).map((e: Expense) =>
+            e.id === expenseId ? res.expense : e
+          ),
+        }));
+      }
+      return { success: true };
+    } catch (e: any) {
+      return {
+        success: false,
+        error: e?.message || 'Could not update expense right now.',
+      };
+    }
+  };
+
+  const deleteExpense = async (
+    expenseId: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const res = await apiDeleteExpense(expenseId);
+      if (!res?.success) {
+        return {
+          success: false,
+          error: res?.error || 'Could not delete expense right now.',
+        };
+      }
+      setState((prev: any) => ({
+        ...prev,
+        expenses: (prev.expenses || []).filter((e: Expense) => e.id !== expenseId),
+        notifications: (prev.notifications || []).filter((n: AppNotification) => n.relatedId !== expenseId),
+      }));
+      return { success: true };
+    } catch (e: any) {
+      return {
+        success: false,
+        error: e?.message || 'Could not delete expense right now.',
+      };
+    }
   };
 
   const sendReRequestReminder = async (
@@ -634,6 +701,8 @@ export function useAppStore(currentAccount: UserAccount | null) {
     markAllNotificationsRead,
     expenses: myExpenses,
     addExpense,
+    updateExpense,
+    deleteExpense,
     sendReRequestReminder,
     respondToApproval,
     settlements: mySettlements,

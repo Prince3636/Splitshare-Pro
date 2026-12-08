@@ -63,6 +63,8 @@ export const App: React.FC = () => {
     markAllNotificationsRead,
     expenses,
     addExpense,
+    updateExpense,
+    deleteExpense,
     sendReRequestReminder,
     respondToApproval,
     settlements,
@@ -84,6 +86,7 @@ export const App: React.FC = () => {
   const [isInviteEmailOpen, setIsInviteEmailOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isAddExpenseOpen, setIsAddExpenseOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [isCreateGroupOpen, setIsCreateGroupOpen] = useState(false);
   const [isKittyOpen, setIsKittyOpen] = useState(false);
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -323,7 +326,15 @@ export const App: React.FC = () => {
                   kittyExpenses={kittyExpenses}
                   messages={messages.filter((m) => m.groupId === activeSelectedGroup.id)}
                   onSendMessage={(text, mediaUrl) => sendGroupChatMessage(activeSelectedGroup.id, text, mediaUrl)}
-                  onOpenAddExpense={() => setIsAddExpenseOpen(true)}
+                  onOpenAddExpense={() => {
+                    setEditingExpense(null);
+                    setIsAddExpenseOpen(true);
+                  }}
+                  onEditExpense={(exp) => {
+                    setEditingExpense(exp);
+                    setIsAddExpenseOpen(true);
+                  }}
+                  onDeleteExpense={deleteExpense}
                   onOpenSettleModal={handleOpenSettle}
                   onOpenKittyModal={() => setIsKittyOpen(true)}
                   onOpenDisputeModal={handleOpenDispute}
@@ -428,12 +439,20 @@ export const App: React.FC = () => {
             <>
               <AddExpenseModal
                 isOpen={isAddExpenseOpen}
-                onClose={() => setIsAddExpenseOpen(false)}
+                onClose={() => {
+                  setIsAddExpenseOpen(false);
+                  setEditingExpense(null);
+                }}
                 group={activeSelectedGroup}
                 currentUser={currentUser}
+                editingExpense={editingExpense}
                 onAddExpense={(exp) => {
                   haptics.medium();
                   addExpense(exp);
+                }}
+                onUpdateExpense={async (expId, updates) => {
+                  haptics.medium();
+                  return await updateExpense(expId, updates);
                 }}
               />
 
