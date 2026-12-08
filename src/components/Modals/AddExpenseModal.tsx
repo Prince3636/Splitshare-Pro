@@ -30,6 +30,8 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
   const [splitType, setSplitType] = useState<SplitType>('EQUAL');
   const [requiresApproval, setRequiresApproval] = useState(true);
   const [notes, setNotes] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = React.useRef(false);
 
   // Participating members for Equal split
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>(
@@ -73,9 +75,18 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     setAmountStr(String(val));
   };
 
-  // Reset or initialize state
+  // Reset or initialize state when modal opens
   useEffect(() => {
     if (isOpen) {
+      setTitle('');
+      setAmountStr('');
+      setNotes('');
+      setCategory('food');
+      setSplitType('EQUAL');
+      setExactAmounts({});
+      setRequiresApproval(true);
+      setIsSubmitting(false);
+      submittingRef.current = false;
       setPaidById(currentUser.id);
       setSelectedMemberIds(group.members.map((m) => m.id));
       setCurrency(currentUser.preferredCurrency || detectLocationCurrency().currencyCode || 'INR');
@@ -190,8 +201,10 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     }
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current || isSubmitting) return;
+
     if (!title.trim()) {
       alert('Please enter a description for the expense');
       return;
@@ -205,23 +218,31 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
       return;
     }
 
-    onAddExpense({
-      groupId: group.id,
-      title: title.trim(),
-      amount: convertedInrAmount,
-      currency: currency !== 'INR' ? currency : undefined,
-      originalAmount: currency !== 'INR' ? rawEnteredAmount : undefined,
-      exchangeRate: currency !== 'INR' ? activeRate : undefined,
-      paidById,
-      date: new Date().toISOString(),
-      category,
-      splitType,
-      splits: computedSplits,
-      requiresApproval,
-      notes: notes.trim(),
-    });
-
-    onClose();
+    submittingRef.current = true;
+    setIsSubmitting(true);
+    try {
+      await Promise.resolve(
+        onAddExpense({
+          groupId: group.id,
+          title: title.trim(),
+          amount: convertedInrAmount,
+          currency: currency !== 'INR' ? currency : undefined,
+          originalAmount: currency !== 'INR' ? rawEnteredAmount : undefined,
+          exchangeRate: currency !== 'INR' ? activeRate : undefined,
+          paidById,
+          date: new Date().toISOString(),
+          category,
+          splitType,
+          splits: computedSplits,
+          requiresApproval,
+          notes: notes.trim(),
+        })
+      );
+      onClose();
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -673,11 +694,13 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={Boolean(validationError) || rawEnteredAmount <= 0}
+            disabled={isSubmitting || Boolean(validationError) || rawEnteredAmount <= 0}
             className="flex-2 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:pointer-events-none text-white text-xs font-bold shadow-md shadow-emerald-600/30 flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
           >
             <Check size={16} />
-            Add Expense {rawEnteredAmount > 0 ? `(${currConfig.symbol}${rawEnteredAmount.toLocaleString('en-US')}${currency !== 'INR' ? ` ≈ ₹${convertedInrAmount.toLocaleString('en-IN')}` : ''})` : ''}
+            {isSubmitting
+              ? 'Saving...'
+              : `Add Expense ${rawEnteredAmount > 0 ? `(${currConfig.symbol}${rawEnteredAmount.toLocaleString('en-US')}${currency !== 'INR' ? ` ≈ ₹${convertedInrAmount.toLocaleString('en-IN')}` : ''})` : ''}`}
           </button>
         </div>
       </div>

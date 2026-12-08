@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { calculateBalances } from './debtSimplifier';
 import { convertToINR, formatForeignExpense, getCurrencyConfig } from './currencies';
-import { formatCurrency } from './formatters';
+import { formatCurrency, createUniqueId } from './formatters';
 import { generateUPILink, generateAppSpecificUPILink } from './upi';
 import { sanitizeCSVCell, generateGroupWhatsAppSummary } from './exportSummary';
 import { Expense, Settlement, Group, Member } from '../types';
@@ -430,5 +430,16 @@ describe('Phase 2 Audit: Calculation Correctness & Mathematical Invariants', () 
     });
     expect(summary).toContain('Goa 🏖️');
     expect(summary).toContain('Amit* pays *Rahul*: ₹500');
+  });
+
+  it('generates collision-free UUID-backed unique IDs even under rapid consecutive calls (BUG-16)', () => {
+    const ids = new Set<string>();
+    for (let i = 0; i < 200; i++) {
+      ids.add(createUniqueId('e'));
+    }
+    expect(ids.size).toBe(200);
+    const sample = Array.from(ids)[0];
+    expect(sample.startsWith('e_')).toBe(true);
+    expect(sample.length).toBeGreaterThan(10);
   });
 });

@@ -8,6 +8,7 @@ import { BottomNav, NavTab } from './components/Layout/BottomNav';
 import { FloatingAlert } from './components/Common/FloatingAlert';
 import { ArrowLeft } from 'lucide-react';
 import { haptics } from './utils/haptics';
+import { createUniqueId } from './utils/formatters';
 
 const AuthScreen = React.lazy(() => import('./components/Auth/AuthScreen').then(m => ({ default: m.AuthScreen })));
 
@@ -472,7 +473,7 @@ export const App: React.FC = () => {
             onAddMember={(newM) => {
               // Create local group member without resetting the active logged-in user
               return {
-                id: 'm_' + (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Date.now()),
+                id: createUniqueId('m'),
                 name: newM.name.trim(),
                 avatar: '😀',
                 color: '#10b981',

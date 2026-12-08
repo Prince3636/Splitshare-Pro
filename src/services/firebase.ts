@@ -20,6 +20,7 @@ import {
   Firestore,
 } from 'firebase/firestore';
 import { UserAccount } from '../types';
+import { createUniqueId } from '../utils/formatters';
 
 // Read config from Vite environment variables (or user-provided values)
 const firebaseConfig = {
@@ -144,7 +145,7 @@ export async function signInWithGoogle(): Promise<{
 
     const account: UserAccount = {
       id: fbUser.uid,
-      username: existingProfile.username || fbUser.email?.split('@')[0] || `user_${Date.now()}`,
+      username: existingProfile.username || fbUser.email?.split('@')[0] || createUniqueId('user'),
       email: fbUser.email || '',
       name: fbUser.displayName || existingProfile.name || 'SplitShare User',
       avatar: existingProfile.avatar || '🚀',
@@ -234,7 +235,7 @@ export async function signUpWithEmail(data: {
       upiAccounts: data.upiId?.trim()
         ? [
             {
-              id: 'upi_' + Date.now(),
+              id: createUniqueId('upi'),
               label: 'Primary UPI',
               upiId: data.upiId.trim(),
               isDefault: true,
@@ -293,7 +294,7 @@ export async function signInWithEmail(
 
     let account: UserAccount = {
       id: fbUser.uid,
-      username: fbUser.email?.split('@')[0] || `user_${Date.now()}`,
+      username: fbUser.email?.split('@')[0] || createUniqueId('user'),
       email: fbUser.email || '',
       name: fbUser.displayName || 'SplitShare User',
       avatar: '😀',

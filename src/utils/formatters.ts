@@ -1,3 +1,11 @@
+export function createUniqueId(prefix: string): string {
+  const uuid =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  return `${prefix}_${uuid}`;
+}
+
 export function formatCurrency(amount: number, currency: string = '₹'): string {
   const formatted = Math.abs(amount).toLocaleString('en-IN', {
     maximumFractionDigits: 2,

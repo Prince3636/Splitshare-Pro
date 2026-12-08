@@ -36,6 +36,8 @@ export const SettleUpModal: React.FC<SettleUpModalProps> = ({
   const [tone, setTone] = useState<'friendly' | 'funny' | 'formal'>('funny');
   const [proofImage, setProofImage] = useState<string | null>(null);
   const [isCompressing, setIsCompressing] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const upiAccounts: UPIAccount[] = creditor.upiAccounts && creditor.upiAccounts.length > 0
@@ -56,6 +58,17 @@ export const SettleUpModal: React.FC<SettleUpModalProps> = ({
     upiAccounts.find((u) => u.isDefault)?.id || upiAccounts[0]?.id || ''
   );
   const [qrUrl, setQrUrl] = useState<string>('');
+
+  useEffect(() => {
+    if (isOpen) {
+      setUpiRef('');
+      setProofImage(null);
+      setCopied(false);
+      setTone('funny');
+      setIsSubmitting(false);
+      submittingRef.current = false;
+    }
+  }, [isOpen, creditor.id, debtor.id, amount]);
 
   useEffect(() => {
     if (upiAccounts.length > 0) {
@@ -139,7 +152,11 @@ export const SettleUpModal: React.FC<SettleUpModalProps> = ({
     }
   };
 
-  const handleMarkSettled = () => {
+  const handleMarkSettled = async () => {
+    if (submittingRef.current || isSubmitting) return;
+    submittingRef.current = true;
+    setIsSubmitting(true);
+
     try {
       confetti({
         particleCount: 80,
@@ -148,14 +165,21 @@ export const SettleUpModal: React.FC<SettleUpModalProps> = ({
       });
     } catch {}
 
-    onConfirmSettlement({
-      fromMemberId: debtor.id,
-      toMemberId: creditor.id,
-      amount,
-      upiRef: upiRef.trim() || undefined,
-      proofImage: proofImage || undefined,
-    });
-    onClose();
+    try {
+      await Promise.resolve(
+        onConfirmSettlement({
+          fromMemberId: debtor.id,
+          toMemberId: creditor.id,
+          amount,
+          upiRef: upiRef.trim() || undefined,
+          proofImage: proofImage || undefined,
+        })
+      );
+      onClose();
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -454,10 +478,11 @@ export const SettleUpModal: React.FC<SettleUpModalProps> = ({
           <button
             type="button"
             onClick={handleMarkSettled}
-            className="flex-2 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-600/30 flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+            disabled={isSubmitting || isCompressing}
+            className="flex-2 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:pointer-events-none text-white text-xs font-bold shadow-md shadow-emerald-600/30 flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
           >
             <CheckCircle size={16} />
-            Confirm Settled (Paid)
+            {isSubmitting ? 'Confirming...' : 'Confirm Settled (Paid)'}
           </button>
         </div>
       </div>

@@ -32,6 +32,7 @@ import {
 } from '../utils/api';
 import { sendLocalPushNotification } from '../utils/notifications';
 import { addToOfflineQueue, flushOfflineQueue } from '../utils/offlineQueue';
+import { createUniqueId } from '../utils/formatters';
 
 const getStorageKey = (accountId?: string) =>
   accountId ? `splitshare_state_${accountId}` : 'splitshare_state_anon';
@@ -247,7 +248,7 @@ export function useAppStore(currentAccount: UserAccount | null) {
 
     const localGroup: Group = {
       ...payload,
-      id: 'g_' + (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Date.now()),
+      id: createUniqueId('g'),
       createdAt: new Date().toISOString(),
     };
 
@@ -273,7 +274,7 @@ export function useAppStore(currentAccount: UserAccount | null) {
     apiInviteEmail(groupId, cleanEmail).catch(console.error);
 
     const invite: GroupInvite = {
-      id: 'inv_' + Date.now(),
+      id: createUniqueId('inv'),
       groupId: group.id,
       groupName: group.name,
       groupEmoji: group.emoji,
@@ -355,7 +356,7 @@ export function useAppStore(currentAccount: UserAccount | null) {
 
     const newExpense: Expense = {
       ...expenseData,
-      id: 'e_' + Date.now(),
+      id: createUniqueId('e'),
       status: isApprovalReq && Object.keys(approvals).length > 0 ? 'PENDING_APPROVAL' : 'CONFIRMED',
       approvals,
     };
@@ -465,7 +466,7 @@ export function useAppStore(currentAccount: UserAccount | null) {
 
     const newSettlement: Settlement = {
       ...settlement,
-      id: 's_' + Date.now(),
+      id: createUniqueId('s'),
       date: new Date().toISOString(),
     };
 
@@ -488,7 +489,7 @@ export function useAppStore(currentAccount: UserAccount | null) {
 
     const newEntry: KittyContribution = {
       ...contribution,
-      id: 'k_' + Date.now(),
+      id: createUniqueId('k'),
       date: new Date().toISOString(),
     };
     setState((prev: any) => ({
@@ -508,7 +509,7 @@ export function useAppStore(currentAccount: UserAccount | null) {
 
     const newExpense: KittyExpense = {
       ...expense,
-      id: 'ke_' + Date.now(),
+      id: createUniqueId('ke'),
       date: new Date().toISOString(),
     };
     setState((prev: any) => ({
@@ -590,7 +591,7 @@ export function useAppStore(currentAccount: UserAccount | null) {
 
   const sendGroupChatMessage = async (groupId: string, text: string, mediaUrl?: string) => {
     const tempMsg: ChatMessage = {
-      id: 'msg_' + Date.now(),
+      id: createUniqueId('msg'),
       groupId,
       senderId: currentUser.id,
       senderName: currentUser.name,

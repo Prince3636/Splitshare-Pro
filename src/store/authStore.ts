@@ -12,6 +12,7 @@ import {
   getStoredToken,
   formatFriendlyApiError,
 } from '../utils/api';
+import { createUniqueId } from '../utils/formatters';
 
 const ACCOUNT_STORAGE_KEY = 'splitshare_auth_account_v5';
 
@@ -208,7 +209,7 @@ export function useAuthStore() {
     customQrImage?: string;
   }) => {
     const newUPI: UPIAccount = {
-      id: 'upi_' + Date.now(),
+      id: createUniqueId('upi'),
       label: accountData.label.trim(),
       upiId: accountData.upiId.trim(),
       isDefault: Boolean(accountData.isDefault),

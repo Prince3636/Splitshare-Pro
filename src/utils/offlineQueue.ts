@@ -11,6 +11,7 @@ import {
   apiAddKittyExpense,
   apiCreateGroup,
 } from './api';
+import { createUniqueId } from './formatters';
 
 export interface QueuedAction {
   id: string;
@@ -34,7 +35,7 @@ export function addToOfflineQueue(type: QueuedAction['type'], payload: any): voi
   try {
     const queue = getOfflineQueue();
     queue.push({
-      id: 'queue_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+      id: createUniqueId('queue'),
       type,
       payload,
       timestamp: Date.now(),
