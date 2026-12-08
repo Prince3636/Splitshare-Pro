@@ -11,7 +11,8 @@ import jwt from 'jsonwebtoken';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import mongoose, { Schema } from 'mongoose';
-import admin from 'firebase-admin';
+import { initializeApp, cert, applicationDefault, getApps } from 'firebase-admin/app';
+import { getAuth, DecodedIdToken } from 'firebase-admin/auth';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -67,7 +68,7 @@ const JWT_SECRET = !isWeakJwtSecret ? rawJwtSecret! : crypto.randomBytes(32).toS
 // Initialize Firebase Admin SDK for server-side cryptographic ID token verification
 let isFirebaseAdminReady = false;
 try {
-  if (admin.apps.length === 0) {
+  if (getApps().length === 0) {
     const rawSa = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
     const projectId = process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID;
     if (rawSa) {
@@ -75,17 +76,17 @@ try {
         ? rawSa
         : Buffer.from(rawSa, 'base64').toString('utf8');
       const serviceAccount = JSON.parse(jsonStr);
-      admin.initializeApp({
-        credential: admin.credential.cert(serviceAccount),
+      initializeApp({
+        credential: cert(serviceAccount),
       });
       isFirebaseAdminReady = true;
     } else if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
-      admin.initializeApp({
-        credential: admin.credential.applicationDefault(),
+      initializeApp({
+        credential: applicationDefault(),
       });
       isFirebaseAdminReady = true;
     } else if (projectId) {
-      admin.initializeApp({ projectId });
+      initializeApp({ projectId });
       isFirebaseAdminReady = true;
     } else {
       console.warn(
@@ -726,9 +727,9 @@ app.post('/api/auth/federated', authLimiter, async (req: Request, res: Response)
     }
 
     // Fail closed: cryptographically verify Firebase ID token using firebase-admin
-    let decodedToken: admin.auth.DecodedIdToken;
+    let decodedToken: DecodedIdToken;
     try {
-      decodedToken = await admin.auth().verifyIdToken(rawToken);
+      decodedToken = await getAuth().verifyIdToken(rawToken);
     } catch {
       return res.status(401).json({ success: false, error: 'Invalid or expired federated identity token.' });
     }

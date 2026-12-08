@@ -75,6 +75,7 @@ describe('Phase 3, 4 & 5 Audit: Backend API & WebSocket E2E Integration Tests', 
         MONGODB_URI: '',
         NODE_ENV: 'production',
         JWT_SECRET: 'e2e-audit-test-secret-key-123456',
+        FIREBASE_PROJECT_ID: 'demo-e2e-project',
       },
       stdio: 'pipe',
     });
@@ -87,11 +88,11 @@ describe('Phase 3, 4 & 5 Audit: Backend API & WebSocket E2E Integration Tests', 
     });
 
     try {
-      await waitForServer(BASE_URL);
+      await waitForServer(BASE_URL, 30000);
     } catch (e: any) {
       throw new Error(`${e.message}\nServer logs:\n${serverLogs}`);
     }
-  }, 20000);
+  }, 35000);
 
   afterAll(async () => {
     if (serverProc && !serverProc.killed) {
@@ -568,6 +569,7 @@ describe('Phase 3, 4 & 5 Audit: Backend API & WebSocket E2E Integration Tests', 
       }),
     });
     expect(fedFakeToken.status).toBe(401);
+    expect(fedFakeToken.json.error).toBe('Invalid or expired federated identity token.');
 
     // CORS strict allowlist: arbitrary .vercel.app origin must NOT receive Access-Control-Allow-Origin
     const evilCors = await fetch(`${BASE_URL}/api/health`, {
