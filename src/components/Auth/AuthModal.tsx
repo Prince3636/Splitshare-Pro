@@ -273,44 +273,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
-                  Email Address *
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3 top-2.5 text-slate-400">
-                    <Mail size={15} />
-                  </span>
-                  <input
-                    type="email"
-                    required
-                    placeholder="you@gmail.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-hidden focus:border-emerald-500 font-medium"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
-                  Password *
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3 top-2.5 text-slate-400">
-                    <Lock size={15} />
-                  </span>
-                  <input
-                    type="password"
-                    required
-                    placeholder="Create a password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-hidden focus:border-emerald-500"
-                  />
-                </div>
-              </div>
-
               <button
                 type="submit"
                 className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 transition-all mt-2"
