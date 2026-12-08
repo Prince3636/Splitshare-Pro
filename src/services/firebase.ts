@@ -3,6 +3,8 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   sendEmailVerification,
@@ -105,12 +107,61 @@ export function getFriendlyFirebaseError(error: any, fallback: string = 'Service
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
+async function buildGoogleAccount(fbUser: FirebaseUser): Promise<UserAccount> {
+  let existingProfile: Partial<UserAccount> = {};
+  if (db) {
+    try {
+      const userDocRef = doc(db, 'users', fbUser.uid);
+      const userDoc = await getDoc(userDocRef);
+      if (userDoc.exists()) {
+        existingProfile = userDoc.data() as Partial<UserAccount>;
+      }
+    } catch (err) {
+      console.warn('Could not fetch existing Firestore user:', err);
+    }
+  }
+
+  let idToken = '';
+  try {
+    idToken = await fbUser.getIdToken();
+  } catch {}
+
+  const firestoreProfile: Record<string, any> = {
+    id: fbUser.uid,
+    username: existingProfile.username || fbUser.email?.split('@')[0] || createUniqueId('user'),
+    email: fbUser.email || '',
+    name: fbUser.displayName || existingProfile.name || 'SplitShare User',
+    avatar: existingProfile.avatar || '🚀',
+    phone: fbUser.phoneNumber || existingProfile.phone || '',
+    upiId: existingProfile.upiId || '',
+    upiAccounts: existingProfile.upiAccounts || [],
+    emailVerified: fbUser.emailVerified,
+    authProvider: 'google' as const,
+    createdAt: existingProfile.createdAt || new Date().toISOString(),
+  };
+
+  if (db) {
+    try {
+      const userDocRef = doc(db, 'users', fbUser.uid);
+      await setDoc(userDocRef, firestoreProfile, { merge: true });
+    } catch (err) {
+      console.warn('Error saving to Firestore:', err);
+    }
+  }
+
+  return {
+    ...(firestoreProfile as UserAccount),
+    idToken: idToken || undefined,
+  };
+}
+
 /**
- * 1-Click Google Sign-In
+ * 1-Click Google Sign-In (with automatic redirect fallback if popup is blocked by browser COOP/settings)
  */
 export async function signInWithGoogle(): Promise<{
   success: boolean;
   account?: UserAccount;
+  redirecting?: boolean;
   error?: string;
 }> {
   if (!auth) {
@@ -122,55 +173,47 @@ export async function signInWithGoogle(): Promise<{
 
   try {
     const result = await signInWithPopup(auth, googleProvider);
-    const fbUser = result.user;
-
-    // Check if user document already exists in Firestore
-    let existingProfile: Partial<UserAccount> = {};
-    if (db) {
-      try {
-        const userDocRef = doc(db, 'users', fbUser.uid);
-        const userDoc = await getDoc(userDocRef);
-        if (userDoc.exists()) {
-          existingProfile = userDoc.data() as Partial<UserAccount>;
-        }
-      } catch (err) {
-        console.warn('Could not fetch existing Firestore user:', err);
-      }
-    }
-
-    let idToken = '';
-    try {
-      idToken = await fbUser.getIdToken();
-    } catch {}
-
-    const account: UserAccount = {
-      id: fbUser.uid,
-      username: existingProfile.username || fbUser.email?.split('@')[0] || createUniqueId('user'),
-      email: fbUser.email || '',
-      name: fbUser.displayName || existingProfile.name || 'SplitShare User',
-      avatar: existingProfile.avatar || '🚀',
-      phone: fbUser.phoneNumber || existingProfile.phone || '',
-      upiId: existingProfile.upiId || '',
-      upiAccounts: existingProfile.upiAccounts || [],
-      emailVerified: fbUser.emailVerified,
-      authProvider: 'google',
-      idToken: idToken || undefined,
-      createdAt: existingProfile.createdAt || new Date().toISOString(),
-    };
-
-    // Save/sync in Firestore
-    if (db) {
-      try {
-        const userDocRef = doc(db, 'users', fbUser.uid);
-        await setDoc(userDocRef, account, { merge: true });
-      } catch (err) {
-        console.warn('Error saving to Firestore:', err);
-      }
-    }
-
+    const account = await buildGoogleAccount(result.user);
     return { success: true, account };
   } catch (error: any) {
+    const code = error?.code || '';
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/operation-not-supported-in-this-environment'
+    ) {
+      try {
+        await signInWithRedirect(auth, googleProvider);
+        return { success: false, redirecting: true };
+      } catch (redirErr: any) {
+        return {
+          success: false,
+          error: getFriendlyFirebaseError(redirErr, 'Google redirect sign-in failed.'),
+        };
+      }
+    }
     console.error('Google Sign-In Error:', error);
+    return {
+      success: false,
+      error: getFriendlyFirebaseError(error, 'Google sign-in could not be completed. Please try again.'),
+    };
+  }
+}
+
+/**
+ * Resolves any pending Google OAuth redirect sign-in on page load
+ */
+export async function checkGoogleRedirectResult(): Promise<{
+  success: boolean;
+  account?: UserAccount;
+  error?: string;
+} | null> {
+  if (!auth) return null;
+  try {
+    const result = await getRedirectResult(auth);
+    if (!result?.user) return null;
+    const account = await buildGoogleAccount(result.user);
+    return { success: true, account };
+  } catch (error: any) {
     return {
       success: false,
       error: getFriendlyFirebaseError(error, 'Google sign-in could not be completed. Please try again.'),
@@ -245,11 +288,12 @@ export async function signUpWithEmail(data: {
         : [],
     };
 
-    // Persist in Firestore
+    // Persist in Firestore (without ephemeral idToken)
     if (db) {
       try {
+        const { idToken: _omit, ...firestoreProfile } = account;
         const userDocRef = doc(db, 'users', fbUser.uid);
-        await setDoc(userDocRef, account, { merge: true });
+        await setDoc(userDocRef, firestoreProfile, { merge: true });
       } catch (err) {
         console.warn('Error saving to Firestore:', err);
       }

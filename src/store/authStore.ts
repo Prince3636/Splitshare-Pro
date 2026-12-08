@@ -160,25 +160,40 @@ export function useAuthStore() {
     }
   };
 
-  const setLoggedInAccount = (account: UserAccount) => {
-    setCurrentAccount(account);
-    setAccounts((prev) => [account, ...prev.filter((a) => a.id !== account.id)]);
-    localStorage.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify(account));
+  const setLoggedInAccount = async (
+    account: UserAccount
+  ): Promise<{ success: boolean; error?: string }> => {
     if (account.token) {
       setStoredToken(account.token);
-    } else {
-      apiFederatedAuth(account)
-        .then((res) => {
-          if (res?.token) {
-            setStoredToken(res.token);
-            if (res?.account) {
-              setCurrentAccount(res.account);
-              setAccounts((prev) => [res.account, ...prev.filter((a) => a.id !== res.account.id && a.id !== account.id)]);
-              localStorage.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify(res.account));
-            }
-          }
-        })
-        .catch(() => {});
+      setCurrentAccount(account);
+      setAccounts((prev) => [account, ...prev.filter((a) => a.id !== account.id)]);
+      localStorage.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify(account));
+      return { success: true };
+    }
+
+    try {
+      const res = await apiFederatedAuth(account);
+      if (res?.success && res?.token && res?.account) {
+        setStoredToken(res.token);
+        setCurrentAccount(res.account);
+        setAccounts((prev) => [
+          res.account,
+          ...prev.filter((a) => a.id !== res.account.id && a.id !== account.id),
+        ]);
+        localStorage.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify(res.account));
+        return { success: true };
+      }
+      return {
+        success: false,
+        error:
+          res?.error ||
+          'Server could not verify your Google account. Make sure FIREBASE_PROJECT_ID is set on Render.',
+      };
+    } catch (e: any) {
+      return {
+        success: false,
+        error: formatFriendlyApiError(e),
+      };
     }
   };
 

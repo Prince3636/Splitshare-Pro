@@ -392,7 +392,11 @@ function getScopedStateForUser(userId: string, userEmail?: string) {
 const app = express();
 
 // Security Headers & Rate Limiting
-app.use(helmet());
+app.use(
+  helmet({
+    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+  })
+);
 
 // Hardened CORS policy: Strict exact-origin allowlist configured via environment variables
 const defaultAllowedOrigins =

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   User,
   Mail,
@@ -19,6 +19,7 @@ import {
 import { UserAccount } from '../../types';
 import {
   signInWithGoogle,
+  checkGoogleRedirectResult,
   signUpWithEmail,
   signInWithEmail,
   sendPasswordReset,
@@ -39,7 +40,9 @@ interface AuthScreenProps {
     upiId?: string;
     avatar?: string;
   }) => Promise<{ success: boolean; error?: string; account?: UserAccount }> | { success: boolean; error?: string; account?: UserAccount };
-  onSetAccount?: (account: UserAccount) => void;
+  onSetAccount?: (
+    account: UserAccount
+  ) => Promise<{ success: boolean; error?: string } | void> | { success: boolean; error?: string } | void;
 }
 
 const AVATAR_OPTIONS = ['👨‍💻', '👩‍💻', '😎', '🚀', '🦊', '⚡', '🍕', '🎯', '🦁', '💎', '🧘', '🏖️'];
@@ -74,6 +77,27 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [verificationBanner, setVerificationBanner] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  // Check if returning from a fallback Google redirect sign-in
+  useEffect(() => {
+    let active = true;
+    checkGoogleRedirectResult().then(async (res) => {
+      if (!active || !res) return;
+      if (res.success && res.account && onSetAccount) {
+        setLoading(true);
+        const syncRes = await Promise.resolve(onSetAccount(res.account));
+        if (active && syncRes && syncRes.success === false) {
+          setErrorMsg(syncRes.error || 'Could not complete Google sign-in.');
+        }
+        if (active) setLoading(false);
+      } else if (res.error) {
+        setErrorMsg(res.error);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Google Sign-In Handler
   const handleGoogleSignIn = async () => {
     setErrorMsg(null);
@@ -90,9 +114,15 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
     try {
       const res = await signInWithGoogle();
+      if (res.redirecting) {
+        return;
+      }
       if (res.success && res.account) {
         if (onSetAccount) {
-          onSetAccount(res.account);
+          const syncRes = await Promise.resolve(onSetAccount(res.account));
+          if (syncRes && syncRes.success === false) {
+            setErrorMsg(syncRes.error || 'Could not verify Google account with server.');
+          }
         }
       } else {
         setErrorMsg(res.error || 'Google sign-in could not be completed.');
@@ -129,7 +159,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             );
           }
           if (onSetAccount) {
-            onSetAccount(fbRes.account);
+            const syncRes = await Promise.resolve(onSetAccount(fbRes.account));
+            if (syncRes && syncRes.success === false) {
+              setErrorMsg(syncRes.error || 'Could not complete sign-in with backend.');
+              setLoading(false);
+              return;
+            }
             setLoading(false);
             return;
           }
@@ -187,7 +222,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             '✉️ Verification link sent to your email! Please verify your inbox to protect your account.'
           );
           if (onSetAccount) {
-            onSetAccount(fbRes.account);
+            const syncRes = await Promise.resolve(onSetAccount(fbRes.account));
+            if (syncRes && syncRes.success === false) {
+              setErrorMsg(syncRes.error || 'Account created in Firebase, but backend sync failed.');
+            }
           }
           setLoading(false);
           return;

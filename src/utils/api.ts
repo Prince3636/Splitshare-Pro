@@ -81,13 +81,31 @@ async function apiFetch(endpoint: string, options: RequestInit = {}) {
 
   try {
     const res = await fetch(url, { ...options, headers });
+    const isAuthEndpoint =
+      endpoint.startsWith('/api/auth/signin') ||
+      endpoint.startsWith('/api/auth/signup') ||
+      endpoint.startsWith('/api/auth/federated');
+
     if (res.status === 401) {
-      setStoredToken(null);
+      let serverError = 'Your session has expired. Please sign in again.';
       try {
-        localStorage.removeItem('splitshare_auth_account_v5');
-        window.dispatchEvent(new CustomEvent('splitshare:unauthorized'));
+        const contentType = res.headers.get('content-type');
+        if (contentType && contentType.includes('application/json')) {
+          const errBody = await res.json();
+          if (errBody?.error) {
+            serverError = formatFriendlyApiError(errBody.error);
+          }
+        }
       } catch {}
-      return { success: false, status: 401, error: 'Your session has expired. Please sign in again.' };
+
+      if (!isAuthEndpoint) {
+        setStoredToken(null);
+        try {
+          localStorage.removeItem('splitshare_auth_account_v5');
+          window.dispatchEvent(new CustomEvent('splitshare:unauthorized'));
+        } catch {}
+      }
+      return { success: false, status: 401, error: serverError };
     }
 
     if (res.status === 502 || res.status === 503 || res.status === 504) {
