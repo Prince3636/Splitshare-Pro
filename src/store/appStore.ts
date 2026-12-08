@@ -33,7 +33,14 @@ import {
   apiSendGroupMessage,
 } from '../utils/api';
 import { sendLocalPushNotification } from '../utils/notifications';
-import { addToOfflineQueue, flushOfflineQueue } from '../utils/offlineQueue';
+import {
+  addToOfflineQueue,
+  flushOfflineQueue,
+  getFailedOfflineActions,
+  retryOfflineAction,
+  discardFailedOfflineAction,
+  FailedOfflineAction,
+} from '../utils/offlineQueue';
 import { createUniqueId } from '../utils/formatters';
 
 const getStorageKey = (accountId?: string) =>
@@ -61,7 +68,22 @@ export function useAppStore(currentAccount: UserAccount | null) {
   };
 
   const [state, setState] = useState(() => loadState(currentAccount?.id));
+  const [failedOfflineActions, setFailedOfflineActions] = useState<FailedOfflineAction[]>(() =>
+    getFailedOfflineActions()
+  );
   const notifiedIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const refreshFailed = () => {
+      setFailedOfflineActions(getFailedOfflineActions());
+    };
+    window.addEventListener('splitshare:offline-failed', refreshFailed);
+    window.addEventListener('splitshare:offline-failed-updated', refreshFailed);
+    return () => {
+      window.removeEventListener('splitshare:offline-failed', refreshFailed);
+      window.removeEventListener('splitshare:offline-failed-updated', refreshFailed);
+    };
+  }, []);
 
   // Connect to server and real-time WebSocket when account changes
   useEffect(() => {
@@ -686,6 +708,35 @@ export function useAppStore(currentAccount: UserAccount | null) {
     }
   };
 
+  const retryFailedOfflineAction = async (actionId: string) => {
+    const res = await retryOfflineAction(actionId);
+    setFailedOfflineActions(getFailedOfflineActions());
+    if (res.success) {
+      fetchState()
+        .then((stateRes) => {
+          if (stateRes?.data) {
+            setState({
+              groups: stateRes.data.groups || [],
+              expenses: stateRes.data.expenses || [],
+              settlements: stateRes.data.settlements || [],
+              kittyContributions: stateRes.data.kittyContributions || [],
+              kittyExpenses: stateRes.data.kittyExpenses || [],
+              invites: stateRes.data.invites || [],
+              notifications: stateRes.data.notifications || [],
+              messages: stateRes.data.messages || [],
+            });
+          }
+        })
+        .catch(() => {});
+    }
+    return res;
+  };
+
+  const handleDiscardFailedOfflineAction = (actionId: string) => {
+    const next = discardFailedOfflineAction(actionId);
+    setFailedOfflineActions(next);
+  };
+
   return {
     currentUser,
     groups: myGroups,
@@ -714,5 +765,8 @@ export function useAppStore(currentAccount: UserAccount | null) {
     messages: (state.messages || []) as ChatMessage[],
     sendGroupChatMessage,
     clearAllData,
+    failedOfflineActions,
+    retryFailedOfflineAction,
+    discardFailedOfflineAction: handleDiscardFailedOfflineAction,
   };
 }

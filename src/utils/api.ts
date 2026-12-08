@@ -109,8 +109,13 @@ async function apiFetch(endpoint: string, options: RequestInit = {}) {
     const contentType = res.headers.get('content-type');
     if (contentType && contentType.includes('application/json')) {
       const data = await res.json();
-      if (data && !data.success && data.error) {
-        data.error = formatFriendlyApiError(data.error);
+      if (data && typeof data === 'object') {
+        if (data.status === undefined) {
+          data.status = res.status;
+        }
+        if (!data.success && data.error) {
+          data.error = formatFriendlyApiError(data.error);
+        }
       }
       return data;
     }

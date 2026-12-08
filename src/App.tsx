@@ -6,7 +6,7 @@ import { Group, Member, Expense } from './types';
 import { Header } from './components/Layout/Header';
 import { BottomNav, NavTab } from './components/Layout/BottomNav';
 import { FloatingAlert } from './components/Common/FloatingAlert';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, AlertTriangle, RefreshCw, Trash2 } from 'lucide-react';
 import { haptics } from './utils/haptics';
 import { createUniqueId } from './utils/formatters';
 
@@ -76,7 +76,11 @@ export const App: React.FC = () => {
     messages,
     sendGroupChatMessage,
     clearAllData,
+    failedOfflineActions,
+    retryFailedOfflineAction,
+    discardFailedOfflineAction,
   } = useAppStore(currentAccount);
+  const [retryingOfflineId, setRetryingOfflineId] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<NavTab>('groups');
   const [selectedGroup, setSelectedGroup] = useState<Group | null>(null);
@@ -292,6 +296,60 @@ export const App: React.FC = () => {
           <div className="bg-amber-500 text-slate-950 px-4 py-1.5 text-xs font-bold flex items-center justify-center gap-2 shadow-xs shrink-0">
             <span className="w-2 h-2 rounded-full bg-slate-950 animate-ping" />
             <span>Offline Mode — Showing local data. Will sync when reconnected.</span>
+          </div>
+        )}
+
+        {/* Offline Sync Failures Banner (Retry or Discard — never silent drop) */}
+        {failedOfflineActions.length > 0 && (
+          <div
+            role="alert"
+            className="bg-rose-50 border-b border-rose-200 px-4 py-2.5 space-y-2 shrink-0"
+          >
+            <div className="flex items-center gap-2 text-xs font-bold text-rose-900">
+              <AlertTriangle size={15} className="text-rose-600 shrink-0" />
+              <span>
+                {failedOfflineActions.length} queued offline {failedOfflineActions.length === 1 ? 'change' : 'changes'} could not be synced
+              </span>
+            </div>
+            <div className="space-y-1.5">
+              {failedOfflineActions.map((item) => (
+                <div
+                  key={item.id}
+                  className="bg-white rounded-xl border border-rose-200 px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900 truncate">{item.label}</p>
+                    <p className="text-[11px] font-medium text-rose-700">{item.error}</p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={retryingOfflineId === item.id}
+                      onClick={async () => {
+                        setRetryingOfflineId(item.id);
+                        try {
+                          await retryFailedOfflineAction(item.id);
+                        } finally {
+                          setRetryingOfflineId(null);
+                        }
+                      }}
+                      className="min-h-[36px] px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
+                    >
+                      <RefreshCw size={12} className={retryingOfflineId === item.id ? 'animate-spin' : ''} />
+                      {retryingOfflineId === item.id ? 'Retrying...' : 'Retry'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => discardFailedOfflineAction(item.id)}
+                      className="min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
+                    >
+                      <Trash2 size={12} />
+                      Discard
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 
