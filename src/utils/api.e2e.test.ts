@@ -1,0 +1,399 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { spawn, ChildProcess } from 'child_process';
+import fs from 'fs';
+import path from 'path';
+import WebSocket from 'ws';
+
+const TEST_PORT = 3099;
+const BASE_URL = `http://127.0.0.1:${TEST_PORT}`;
+const DB_FILE = path.resolve(process.cwd(), 'server/data/database.json');
+
+let serverProc: ChildProcess | null = null;
+let originalDbContent: string | null = null;
+
+async function waitForServer(url: string, timeoutMs = 15000): Promise<void> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const res = await fetch(`${url}/api/health`);
+      if (res.ok) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error('Test server failed to start within timeout');
+}
+
+async function api(endpoint: string, options: RequestInit = {}, token?: string) {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(options.headers as Record<string, string>),
+  };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(`${BASE_URL}${endpoint}`, { ...options, headers });
+  const text = await res.text();
+  let json: any = null;
+  try {
+    json = JSON.parse(text);
+  } catch {}
+  return { status: res.status, ok: res.ok, json, text };
+}
+
+describe('Phase 3, 4 & 5 Audit: Backend API & WebSocket E2E Integration Tests', () => {
+  beforeAll(async () => {
+    if (fs.existsSync(DB_FILE)) {
+      originalDbContent = fs.readFileSync(DB_FILE, 'utf-8');
+    }
+    // Start with a clean database for deterministic E2E test execution
+    fs.writeFileSync(
+      DB_FILE,
+      JSON.stringify(
+        {
+          accounts: [],
+          groups: [],
+          expenses: [],
+          settlements: [],
+          kittyContributions: [],
+          kittyExpenses: [],
+          invites: [],
+          notifications: [],
+          messages: [],
+        },
+        null,
+        2
+      ),
+      'utf-8'
+    );
+
+    let serverLogs = '';
+    serverProc = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
+      cwd: process.cwd(),
+      shell: false,
+      env: {
+        ...process.env,
+        PORT: String(TEST_PORT),
+        MONGODB_URI: '',
+        NODE_ENV: 'production',
+        JWT_SECRET: 'e2e-audit-test-secret-key-123456',
+      },
+      stdio: 'pipe',
+    });
+
+    serverProc.stdout?.on('data', (d) => {
+      serverLogs += d.toString();
+    });
+    serverProc.stderr?.on('data', (d) => {
+      serverLogs += d.toString();
+    });
+
+    try {
+      await waitForServer(BASE_URL);
+    } catch (e: any) {
+      throw new Error(`${e.message}\nServer logs:\n${serverLogs}`);
+    }
+  }, 20000);
+
+  afterAll(async () => {
+    if (serverProc && !serverProc.killed) {
+      if (process.platform === 'win32' && serverProc.pid) {
+        spawn('taskkill', ['/pid', String(serverProc.pid), '/f', '/t']);
+      } else {
+        serverProc.kill('SIGTERM');
+      }
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    if (originalDbContent !== null) {
+      fs.writeFileSync(DB_FILE, originalDbContent, 'utf-8');
+    }
+  });
+
+  let tokenA = '';
+  let userAId = '';
+  let tokenB = '';
+  let userBId = '';
+  let tokenC = '';
+  let groupId = '';
+  let inviteId = '';
+  let expensePendingId = '';
+
+  it('enforces authentication, removes dangerous /api/reset, and validates signup edge cases', async () => {
+    const health = await api('/api/health');
+    expect(health.status).toBe(200);
+    expect(health.json.status).toBe('ok');
+
+    // Removed dangerous endpoints must stay 404
+    const resetRes = await api('/api/reset', { method: 'POST' });
+    expect(resetRes.status).toBe(404);
+
+    // Unauthenticated state request blocked
+    const unauth = await api('/api/state');
+    expect(unauth.status).toBe(401);
+
+    // Short password rejected
+    const weak = await api('/api/auth/signup', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Test', email: 'weak@test.com', password: '123' }),
+    });
+    expect(weak.status).toBe(400);
+
+    // Sign up User A with emoji & special chars
+    const signupA = await api('/api/auth/signup', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Rahul 🚀 Sharma',
+        email: 'rahul@test.com',
+        password: 'password123',
+        upiId: 'rahul@okaxis',
+      }),
+    });
+    expect(signupA.status).toBe(200);
+    expect(signupA.json.token).toBeTruthy();
+    expect(signupA.json.account.password).toBeUndefined();
+    tokenA = signupA.json.token;
+    userAId = signupA.json.account.id;
+
+    // Duplicate email rejected
+    const dup = await api('/api/auth/signup', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Rahul Duplicate',
+        email: 'RAHUL@test.com',
+        password: 'password123',
+      }),
+    });
+    expect(dup.status).toBe(400);
+
+    // Sign up User B (group mate) & User C (outsider)
+    const signupB = await api('/api/auth/signup', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Priya', email: 'priya@test.com', password: 'password123' }),
+    });
+    tokenB = signupB.json.token;
+    userBId = signupB.json.account.id;
+
+    const signupC = await api('/api/auth/signup', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Outsider', email: 'outsider@test.com', password: 'password123' }),
+    });
+    tokenC = signupC.json.token;
+  });
+
+  it('creates group, tests invite authorization, and enforces multi-tenant isolation via REST & WebSocket', async () => {
+    const createGroup = await api(
+      '/api/groups',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          name: 'Goa Trip 🏖️',
+          emoji: '🏖️',
+          members: [],
+        }),
+      },
+      tokenA
+    );
+    expect(createGroup.status).toBe(200);
+    groupId = createGroup.json.group.id;
+
+    // Invite User B
+    const inviteRes = await api(
+      `/api/groups/${groupId}/invite`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ email: 'priya@test.com' }),
+      },
+      tokenA
+    );
+    expect(inviteRes.status).toBe(200);
+    inviteId = inviteRes.json.invite.id;
+
+    // User C (outsider) CANNOT invite to Group A
+    const unauthInvite = await api(
+      `/api/groups/${groupId}/invite`,
+      { method: 'POST', body: JSON.stringify({ email: 'evil@test.com' }) },
+      tokenC
+    );
+    expect(unauthInvite.status).toBe(403);
+
+    // User C CANNOT accept User B's invite
+    const stealInvite = await api(`/api/invites/${inviteId}/accept`, { method: 'POST' }, tokenC);
+    expect(stealInvite.status).toBe(403);
+
+    // User C CANNOT see Group A in /api/state
+    const stateC = await api('/api/state', {}, tokenC);
+    expect(stateC.json.data.groups).toHaveLength(0);
+
+    // User B accepts invite
+    const acceptB = await api(`/api/invites/${inviteId}/accept`, { method: 'POST' }, tokenB);
+    expect(acceptB.status).toBe(200);
+
+    // Verify User B receives scoped INIT_STATE via WebSocket
+    const wsPayload = await new Promise<any>((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${TEST_PORT}/ws?token=${encodeURIComponent(tokenB)}`);
+      const timer = setTimeout(() => {
+        ws.close();
+        reject(new Error('WS timeout'));
+      }, 5000);
+      ws.on('message', (raw) => {
+        clearTimeout(timer);
+        const parsed = JSON.parse(raw.toString());
+        ws.close();
+        resolve(parsed);
+      });
+      ws.on('error', reject);
+    });
+    expect(wsPayload.type).toBe('INIT_STATE');
+    expect(wsPayload.payload.groups.some((g: any) => g.id === groupId)).toBe(true);
+  });
+
+  it('validates expense edge cases (0, negative, split mismatch) and exposes negative split item gap', async () => {
+    // Zero amount rejected
+    const zeroExp = await api(
+      '/api/expenses',
+      { method: 'POST', body: JSON.stringify({ groupId, title: 'Zero', amount: 0, splits: [] }) },
+      tokenA
+    );
+    expect(zeroExp.status).toBe(400);
+
+    // Negative amount rejected
+    const negExp = await api(
+      '/api/expenses',
+      { method: 'POST', body: JSON.stringify({ groupId, title: 'Neg', amount: -500, splits: [] }) },
+      tokenA
+    );
+    expect(negExp.status).toBe(400);
+
+    // Mismatched splits sum rejected
+    const mismatch = await api(
+      '/api/expenses',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          groupId,
+          title: 'Bad Split',
+          amount: 100,
+          splits: [
+            { memberId: userAId, amount: 40 },
+            { memberId: userBId, amount: 40 },
+          ],
+        }),
+      },
+      tokenA
+    );
+    expect(mismatch.status).toBe(400);
+
+    // Negative individual split item that sums to total MUST be rejected
+    const negSplitItem = await api(
+      '/api/expenses',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          groupId,
+          title: 'Negative Split Exploit',
+          amount: 100,
+          splits: [
+            { memberId: userAId, amount: 150 },
+            { memberId: userBId, amount: -50 },
+          ],
+        }),
+      },
+      tokenA
+    );
+    expect(negSplitItem.status).toBe(400);
+  });
+
+  it('[BUG-02 REPRO] preserves selected paidById when a group member logs an expense paid by a friend', async () => {
+    const res = await api(
+      '/api/expenses',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          groupId,
+          title: 'Friend Paid Dinner',
+          amount: 600,
+          paidById: userBId, // User A adds bill that Priya (B) paid
+          category: 'food',
+          splitType: 'EQUAL',
+          requiresApproval: true,
+          splits: [
+            { memberId: userAId, amount: 300 },
+            { memberId: userBId, amount: 300 },
+          ],
+        }),
+      },
+      tokenA
+    );
+    expect(res.status).toBe(200);
+    expensePendingId = res.json.expense.id;
+    // Correct spec: paidById must remain userBId (group member), NOT overwritten to caller userAId!
+    expect(res.json.expense.paidById).toBe(userBId);
+  });
+
+  it('exercises approval workflow and exposes missing /api/expenses/:id/remind endpoint', async () => {
+    // Re-request reminder endpoint invoked by src/utils/api.ts:224
+    const remindRes = await api(
+      `/api/expenses/${expensePendingId}/remind`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ memberId: userBId, senderName: 'Rahul' }),
+      },
+      tokenA
+    );
+    // Correct spec: endpoint should exist and return 200
+    expect(remindRes.status).toBe(200);
+  });
+
+  it('[BUG-03 REPRO] POST /api/settlements respects client toMemberId and fromMemberId instead of leaving toMemberId undefined', async () => {
+    const settleRes = await api(
+      '/api/settlements',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          groupId,
+          fromMemberId: userBId,
+          toMemberId: userAId,
+          amount: 250,
+          confirmed: true,
+        }),
+      },
+      tokenB
+    );
+    expect(settleRes.status).toBe(200);
+    // Correct spec: server must store toMemberId = userAId (not undefined!)
+    expect(settleRes.json.settlement.toMemberId).toBe(userAId);
+    expect(settleRes.json.settlement.fromMemberId).toBe(userBId);
+  });
+
+  it('tests Kitty pool, chat length/media DoS caps, and federated auth security checks', async () => {
+    const kAdd = await api('/api/kitty/contribute', { method: 'POST', body: JSON.stringify({ groupId, amount: 1000 }) }, tokenA);
+    expect(kAdd.status).toBe(200);
+
+    const kSpend = await api(
+      '/api/kitty/expense',
+      { method: 'POST', body: JSON.stringify({ groupId, title: 'Toll', amount: 250, category: 'travel' }) },
+      tokenB
+    );
+    expect(kSpend.status).toBe(200);
+
+    // Chat validation
+    const longChat = await api(
+      `/api/groups/${groupId}/messages`,
+      { method: 'POST', body: JSON.stringify({ text: 'A'.repeat(2001) }) },
+      tokenA
+    );
+    expect(longChat.status).toBe(400);
+
+    const badMedia = await api(
+      `/api/groups/${groupId}/messages`,
+      { method: 'POST', body: JSON.stringify({ text: 'hi', mediaUrl: 'javascript:alert(1)' }) },
+      tokenA
+    );
+    expect(badMedia.status).toBe(400);
+
+    // Federated auth in production rejects missing idToken
+    const fedNoToken = await api('/api/auth/federated', {
+      method: 'POST',
+      body: JSON.stringify({ account: { id: userAId, email: 'rahul@test.com', name: 'Attacker' } }),
+    });
+    expect(fedNoToken.status).toBe(401);
+  });
+});

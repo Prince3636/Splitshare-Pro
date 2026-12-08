@@ -845,6 +845,12 @@ app.post('/api/expenses', requireAuth, (req: AuthenticatedRequest, res: Response
     return res.status(403).json({ success: false, error: 'You are not a member of this group.' });
   }
 
+  // Validate selected payer (paidById) is a valid member of this group; default to callerId
+  const actualPayerId = expenseData.paidById ? String(expenseData.paidById) : callerId;
+  if (!(group.members || []).some((m: any) => m.id === actualPayerId)) {
+    return res.status(400).json({ success: false, error: 'Selected payer must be a member of this group.' });
+  }
+
   // Split-sum verification
   if (Array.isArray(expenseData.splits) && expenseData.splits.length > 0) {
     const sumSplits = expenseData.splits.reduce((acc: number, s: any) => acc + Number(s.amount || 0), 0);
@@ -859,14 +865,15 @@ app.post('/api/expenses', requireAuth, (req: AuthenticatedRequest, res: Response
   const isApprovalReq = Boolean(expenseData.requiresApproval);
   const approvals: Record<string, any> = {};
   const newNotifs: any[] = [];
-  const payer = (db.accounts || []).find((a: any) => a.id === callerId);
-  const payerName = payer?.name || 'Someone';
+  const payerAccount = (db.accounts || []).find((a: any) => a.id === actualPayerId);
+  const payerMember = (group.members || []).find((m: any) => m.id === actualPayerId);
+  const payerName = payerAccount?.name || payerMember?.name || 'Someone';
 
   const newExpenseId = 'e_' + crypto.randomUUID();
 
   if (isApprovalReq && Array.isArray(expenseData.splits)) {
     expenseData.splits.forEach((s: any) => {
-      if (s.memberId !== callerId) {
+      if (s.memberId !== actualPayerId) {
         approvals[s.memberId] = {
           memberId: s.memberId,
           status: 'PENDING',
@@ -910,7 +917,7 @@ app.post('/api/expenses', requireAuth, (req: AuthenticatedRequest, res: Response
     exchangeRate: expenseData.exchangeRate ? Number(expenseData.exchangeRate) : undefined,
     id: newExpenseId,
     amount: totalAmount,
-    paidById: callerId,
+    paidById: actualPayerId,
     date: new Date().toISOString(),
     status: isApprovalReq && Object.keys(approvals).length > 0 ? 'PENDING_APPROVAL' : 'CONFIRMED',
     approvals,
@@ -989,34 +996,49 @@ app.post('/api/expenses/:id/respond', requireAuth, (req: AuthenticatedRequest, r
 
 // Settlement Recording (Two-way Handshake)
 app.post('/api/settlements', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const { groupId, creditorId, amount, upiRef, proofImage } = req.body;
-  const debtorId = req.user!.id;
+  const { groupId, creditorId, toMemberId, fromMemberId, amount, upiRef, proofImage } = req.body;
+  const callerId = req.user!.id;
+  const actualFromId = fromMemberId ? String(fromMemberId) : callerId;
+  const actualToId = toMemberId ? String(toMemberId) : creditorId ? String(creditorId) : '';
 
   const numAmount = Number(amount);
   if (!numAmount || numAmount <= 0) {
     return res.status(400).json({ success: false, error: 'Valid positive amount required.' });
   }
 
+  if (!actualToId) {
+    return res.status(400).json({ success: false, error: 'Valid payment recipient is required.' });
+  }
+
+  if (actualFromId === actualToId) {
+    return res.status(400).json({ success: false, error: 'Payer and recipient cannot be the same member.' });
+  }
+
   const group = (db.groups || []).find((g: any) => g.id === groupId);
   if (!group) return res.status(404).json({ success: false, error: 'Group not found.' });
 
-  // Authorization checks: Debtor and Creditor must both be members of this group
-  if (!(group.members || []).some((m: any) => m.id === debtorId)) {
+  // Authorization checks: Caller, Debtor, and Creditor must all be members of this group
+  if (!(group.members || []).some((m: any) => m.id === callerId)) {
     return res.status(403).json({ success: false, error: 'You are not a member of this group.' });
   }
 
-  if (creditorId && !(group.members || []).some((m: any) => m.id === creditorId)) {
+  if (!(group.members || []).some((m: any) => m.id === actualFromId)) {
+    return res.status(400).json({ success: false, error: 'Payment sender is not a member of this group.' });
+  }
+
+  if (!(group.members || []).some((m: any) => m.id === actualToId)) {
     return res.status(400).json({ success: false, error: 'Payment recipient is not a member of this group.' });
   }
 
-  const debtor = (db.accounts || []).find((a: any) => a.id === debtorId);
-  const debtorName = debtor?.name || 'Someone';
+  const debtorAccount = (db.accounts || []).find((a: any) => a.id === actualFromId);
+  const debtorMember = (group.members || []).find((m: any) => m.id === actualFromId);
+  const debtorName = debtorAccount?.name || debtorMember?.name || 'Someone';
 
   const newSettlement = {
     id: 's_' + crypto.randomUUID(),
     groupId,
-    fromMemberId: debtorId,
-    toMemberId: creditorId,
+    fromMemberId: actualFromId,
+    toMemberId: actualToId,
     amount: numAmount,
     upiRef: upiRef?.trim() || undefined,
     proofImage: proofImage || undefined,
@@ -1026,9 +1048,10 @@ app.post('/api/settlements', requireAuth, (req: AuthenticatedRequest, res: Respo
 
   db.settlements.unshift(newSettlement);
 
+  const notifyUserId = actualToId === callerId ? actualFromId : actualToId;
   db.notifications.unshift({
     id: 'notif_' + crypto.randomUUID(),
-    recipientUserId: creditorId,
+    recipientUserId: notifyUserId,
     type: 'SETTLEMENT',
     title: proofImage ? 'Payment Proof Received 🧾' : 'Payment Recorded / Settled 💸',
     message: `${debtorName} recorded a ₹${numAmount.toFixed(0)} payment in "${group.name}".${proofImage ? ' Screenshot attached.' : ''}`,
