@@ -1,0 +1,181 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // This security rules file assumes the following data structures:
+    //
+    // Collection: users
+    // Document ID: {uid} (must match authenticated request.auth.uid)
+    // Fields:
+    //   - id: string (optional, must equal {uid} if provided; immutable once set)
+    //   - username: string (required, 1..100 chars)
+    //   - email: string (required, valid email or empty string, max 254 chars)
+    //   - name: string (required, 1..100 chars)
+    //   - avatar: string (required, 1..500 chars)
+    //   - phone: string (optional, 0..30 chars)
+    //   - upiId: string (optional, 0..100 chars)
+    //   - upiAccounts: list of maps (optional, max 20 items)
+    //       - id: string (1..100 chars)
+    //       - label: string (1..100 chars)
+    //       - upiId: string (1..100 chars)
+    //       - isDefault: bool
+    //       - customQrImage: string (optional, max 200000 chars)
+    //       - createdAt: string (ISO 8601 date string, max 40 chars)
+    //   - emailVerified: bool (optional)
+    //   - authProvider: string (optional, 'password' | 'google' | 'phone')
+    //   - idToken: string (optional, max 4096 chars)
+    //   - createdAt: string (required, ISO 8601 date string, max 40 chars; immutable once set)
+    //
+    // All other collections and subcollections are denied by default.
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is from an authenticated Firebase Auth user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the document at {userId}
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if the document contains all required fields
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Check if the document contains only allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate a required string field's type and length bounds
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+             request.resource.data[field].size() >= minLen &&
+             request.resource.data[field].size() <= maxLen;
+    }
+
+    // Validate an optional string field (if present, must be string within bounds)
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+             (request.resource.data[field] is string &&
+              request.resource.data[field].size() >= minLen &&
+              request.resource.data[field].size() <= maxLen);
+    }
+
+    // Validate email format
+    function isValidEmail(email) {
+      return email is string &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validate ISO 8601 date string format (YYYY-MM-DDTHH:MM:SS...)
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+             dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    // Validate that a list is a list and enforces a maximum size
+    function isValidList(listData, maxSize) {
+      return listData is list && listData.size() <= maxSize;
+    }
+
+    // Verify UID/id consistency when provided
+    function uidUnchanged(uid) {
+      return !('id' in request.resource.data) ||
+             (request.resource.data.id is string && request.resource.data.id == uid);
+    }
+
+    // Ensure immutable fields cannot be modified once set on an existing document
+    function isImmutableUserFieldsUnchanged() {
+      return (!('id' in resource.data) ||
+              ('id' in request.resource.data && request.resource.data.id == resource.data.id)) &&
+             (!('createdAt' in resource.data) ||
+              ('createdAt' in request.resource.data && request.resource.data.createdAt == resource.data.createdAt));
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    // Validate a single UPIAccount map entry
+    function isValidUpiAccount(item) {
+      return item is map &&
+             item.keys().hasOnly(['id', 'label', 'upiId', 'isDefault', 'customQrImage', 'createdAt']) &&
+             item.keys().hasAll(['id', 'label', 'upiId', 'isDefault', 'createdAt']) &&
+             item.id is string && item.id.size() >= 1 && item.id.size() <= 100 &&
+             item.label is string && item.label.size() >= 1 && item.label.size() <= 100 &&
+             item.upiId is string && item.upiId.size() >= 1 && item.upiId.size() <= 100 &&
+             item.isDefault is bool &&
+             item.createdAt is string && item.createdAt.size() <= 40 && isValidDateString(item.createdAt) &&
+             (!('customQrImage' in item) ||
+              (item.customQrImage is string && item.customQrImage.size() <= 200000));
+    }
+
+    // Validate the users/{uid} document schema and constraints
+    function isValidUser(data, uid) {
+      return hasOnlyAllowedFields([
+               'id',
+               'username',
+               'email',
+               'name',
+               'avatar',
+               'phone',
+               'upiId',
+               'upiAccounts',
+               'emailVerified',
+               'authProvider',
+               'idToken',
+               'createdAt'
+             ]) &&
+             hasRequiredFields(['username', 'email', 'name', 'avatar', 'createdAt']) &&
+             uidUnchanged(uid) &&
+             validStringLength('username', 1, 100) &&
+             validStringLength('email', 0, 254) &&
+             (data.email == '' || isValidEmail(data.email)) &&
+             validStringLength('name', 1, 100) &&
+             validStringLength('avatar', 1, 500) &&
+             isValidOptionalString('phone', 0, 30) &&
+             isValidOptionalString('upiId', 0, 100) &&
+             isValidOptionalString('idToken', 0, 4096) &&
+             (!('emailVerified' in data) || data.emailVerified is bool) &&
+             (!('authProvider' in data) ||
+              (data.authProvider is string && data.authProvider in ['password', 'google', 'phone'])) &&
+             (!('upiAccounts' in data) ||
+              (isValidList(data.upiAccounts, 20) &&
+               (data.upiAccounts.size() == 0 || isValidUpiAccount(data.upiAccounts[0])))) &&
+             validStringLength('createdAt', 1, 40) &&
+             isValidDateString(data.createdAt);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // User profile documents: strictly private to the owning authenticated user.
+    // Listing /users is explicitly denied to prevent user enumeration.
+    match /users/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if false;
+      allow create: if isOwner(uid) && isValidUser(request.resource.data, uid);
+      allow update: if isOwner(uid) && isValidUser(request.resource.data, uid) && isImmutableUserFieldsUnchanged();
+      allow delete: if isOwner(uid);
+    }
+
+    // Default deny all other collections, documents, and subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
