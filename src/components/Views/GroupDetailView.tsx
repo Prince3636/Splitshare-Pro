@@ -52,7 +52,7 @@ interface GroupDetailViewProps {
   onOpenDisputeModal: (expense: Expense) => void;
   onAcceptApproval: (expenseId: string) => void;
   onOpenInviteModal: () => void;
-  onSendReminder: (expenseId: string, memberId: string) => void;
+  onSendReminder: (expenseId: string, memberId: string) => Promise<{ success: boolean; error?: string }> | void;
   onDeleteGroup: (groupId: string) => void;
   onLeaveGroup: (groupId: string) => void;
 }
@@ -657,9 +657,13 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                                   {target?.name || 'Friend'} ({appr.lastReminderAt ? 'Reminded' : 'Waiting'})
                                 </span>
                                 <button
-                                  onClick={() => {
-                                    onSendReminder(expense.id, mId);
-                                    alert(`Re-request reminder sent to ${target?.name || 'member'}!`);
+                                  onClick={async () => {
+                                    const res = await onSendReminder(expense.id, mId);
+                                    if (res && !res.success) {
+                                      alert(res.error || 'Could not send reminder. Please try again later.');
+                                    } else {
+                                      alert(`Re-request reminder sent to ${target?.name || 'member'}!`);
+                                    }
                                   }}
                                   className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[10px] flex items-center gap-1 transition-colors"
                                 >

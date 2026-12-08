@@ -368,25 +368,43 @@ export function useAppStore(currentAccount: UserAccount | null) {
     return newExpense;
   };
 
-  const sendReRequestReminder = (expenseId: string, memberId: string) => {
-    apiSendReminder(expenseId, memberId, currentUser.name).catch(console.error);
-
-    setState((prev: any) => ({
-      ...prev,
-      expenses: prev.expenses.map((e: Expense) => {
-        if (e.id !== expenseId) return e;
+  const sendReRequestReminder = async (
+    expenseId: string,
+    memberId: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const res = await apiSendReminder(expenseId, memberId, currentUser.name);
+      if (!res?.success) {
         return {
-          ...e,
-          approvals: {
-            ...e.approvals,
-            [memberId]: {
-              ...(e.approvals?.[memberId] || { memberId, status: 'PENDING' }),
-              lastReminderAt: new Date().toISOString(),
-            },
-          },
+          success: false,
+          error: res?.error || 'Could not send reminder right now. Please try again.',
         };
-      }),
-    }));
+      }
+
+      setState((prev: any) => ({
+        ...prev,
+        expenses: prev.expenses.map((e: Expense) => {
+          if (e.id !== expenseId) return e;
+          return {
+            ...e,
+            approvals: {
+              ...e.approvals,
+              [memberId]: {
+                ...(e.approvals?.[memberId] || { memberId, status: 'PENDING' }),
+                lastReminderAt: new Date().toISOString(),
+              },
+            },
+          };
+        }),
+      }));
+
+      return { success: true };
+    } catch (e: any) {
+      return {
+        success: false,
+        error: e?.message || 'Could not send reminder right now. Please try again.',
+      };
+    }
   };
 
   const respondToApproval = (

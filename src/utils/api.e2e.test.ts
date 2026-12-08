@@ -328,18 +328,70 @@ describe('Phase 3, 4 & 5 Audit: Backend API & WebSocket E2E Integration Tests', 
     expect(res.json.expense.paidById).toBe(userBId);
   });
 
-  it('exercises approval workflow and exposes missing /api/expenses/:id/remind endpoint', async () => {
-    // Re-request reminder endpoint invoked by src/utils/api.ts:224
+  it('exercises approval workflow, creator-only reminder, cooldown, and REMINDER notification (BUG-09)', async () => {
+    const createPendingRes = await api(
+      '/api/expenses',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          groupId,
+          title: 'Hotel Deposit',
+          amount: 1000,
+          paidById: userAId,
+          category: 'stay',
+          splitType: 'EQUAL',
+          requiresApproval: true,
+          splits: [
+            { memberId: userAId, amount: 500 },
+            { memberId: userBId, amount: 500 },
+          ],
+        }),
+      },
+      tokenA
+    );
+    expect(createPendingRes.status).toBe(200);
+    const remindExpenseId = createPendingRes.json.expense.id;
+
+    // Non-creator (User B) cannot trigger reminder (403)
+    const nonCreatorRemind = await api(
+      `/api/expenses/${remindExpenseId}/remind`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ memberId: userBId, senderName: 'Priya' }),
+      },
+      tokenB
+    );
+    expect(nonCreatorRemind.status).toBe(403);
+
+    // Creator (User A) can send reminder (200)
     const remindRes = await api(
-      `/api/expenses/${expensePendingId}/remind`,
+      `/api/expenses/${remindExpenseId}/remind`,
       {
         method: 'POST',
         body: JSON.stringify({ memberId: userBId, senderName: 'Rahul' }),
       },
       tokenA
     );
-    // Correct spec: endpoint should exist and return 200
     expect(remindRes.status).toBe(200);
+
+    // REMINDER notification created for User B
+    const stateB = await api('/api/state', {}, tokenB);
+    expect(
+      stateB.json.data.notifications.some(
+        (n: any) => n.type === 'REMINDER' && n.relatedId === remindExpenseId
+      )
+    ).toBe(true);
+
+    // Cooldown prevents immediate spam (429)
+    const spamRemind = await api(
+      `/api/expenses/${remindExpenseId}/remind`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ memberId: userBId, senderName: 'Rahul' }),
+      },
+      tokenA
+    );
+    expect(spamRemind.status).toBe(429);
   });
 
   it('[BUG-03 REPRO] POST /api/settlements respects client toMemberId and fromMemberId instead of leaving toMemberId undefined', async () => {

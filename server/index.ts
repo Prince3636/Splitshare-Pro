@@ -1058,6 +1058,7 @@ app.post('/api/expenses', requireAuth, (req: AuthenticatedRequest, res: Response
     id: newExpenseId,
     amount: totalAmount,
     paidById: actualPayerId,
+    createdBy: callerId,
     date: new Date().toISOString(),
     status: isApprovalReq && Object.keys(approvals).length > 0 ? 'PENDING_APPROVAL' : 'CONFIRMED',
     approvals,
@@ -1127,6 +1128,77 @@ app.post('/api/expenses/:id/respond', requireAuth, (req: AuthenticatedRequest, r
       read: false,
     });
   }
+
+  saveDatabase();
+  broadcastScopedState();
+
+  res.json({ success: true, expense });
+});
+
+// Send Approval Re-request Reminder (Creator Only + 60s Cooldown)
+const REMINDER_COOLDOWN_MS = 60 * 1000;
+app.post('/api/expenses/:id/remind', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  const { memberId, senderName } = req.body;
+  const callerId = req.user!.id;
+
+  const expense = (db.expenses || []).find((e: any) => e.id === id);
+  if (!expense) {
+    return res.status(404).json({ success: false, error: 'Expense not found.' });
+  }
+
+  const group = (db.groups || []).find((g: any) => g.id === expense.groupId);
+  if (!group || !(group.members || []).some((m: any) => m.id === callerId)) {
+    return res.status(403).json({ success: false, error: 'Access denied: You are not a member of this group.' });
+  }
+
+  const creatorId = expense.createdBy || expense.paidById;
+  if (creatorId !== callerId) {
+    return res.status(403).json({ success: false, error: 'Only the expense creator can send approval reminders.' });
+  }
+
+  if (expense.status !== 'PENDING_APPROVAL') {
+    return res.status(400).json({ success: false, error: 'Reminders can only be sent for pending approval bills.' });
+  }
+
+  if (!memberId || !expense.approvals?.[memberId]) {
+    return res.status(400).json({ success: false, error: 'Valid pending member is required.' });
+  }
+
+  const targetApproval = expense.approvals[memberId];
+  if (targetApproval.status !== 'PENDING') {
+    return res.status(400).json({ success: false, error: 'This member has already responded to the bill.' });
+  }
+
+  if (targetApproval.lastReminderAt) {
+    const elapsed = Date.now() - new Date(targetApproval.lastReminderAt).getTime();
+    if (elapsed >= 0 && elapsed < REMINDER_COOLDOWN_MS) {
+      const waitSecs = Math.ceil((REMINDER_COOLDOWN_MS - elapsed) / 1000);
+      return res.status(429).json({
+        success: false,
+        error: `Reminder already sent recently. Please wait ${waitSecs}s before reminding again.`,
+      });
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  targetApproval.lastReminderAt = nowIso;
+
+  const callerAccount = (db.accounts || []).find((a: any) => a.id === callerId);
+  const displaySender = (senderName || callerAccount?.name || 'Someone').trim();
+  const splitShare = (expense.splits || []).find((s: any) => s.memberId === memberId)?.amount;
+
+  db.notifications.unshift({
+    id: 'notif_' + crypto.randomUUID(),
+    recipientUserId: memberId,
+    type: 'REMINDER',
+    title: 'Approval Reminder ⏰',
+    message: `${displaySender} reminded you to review "${expense.title}" in ${group.name}${splitShare !== undefined ? ` (₹${Number(splitShare).toFixed(0)})` : ''}.`,
+    groupId: group.id,
+    relatedId: expense.id,
+    createdAt: nowIso,
+    read: false,
+  });
 
   saveDatabase();
   broadcastScopedState();
