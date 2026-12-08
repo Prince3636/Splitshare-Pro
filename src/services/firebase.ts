@@ -214,6 +214,11 @@ export async function signUpWithEmail(data: {
       console.warn('Failed to send email verification:', vErr);
     }
 
+    let idToken = '';
+    try {
+      idToken = await fbUser.getIdToken();
+    } catch {}
+
     const account: UserAccount = {
       id: fbUser.uid,
       username: data.username.trim(),
@@ -224,6 +229,7 @@ export async function signUpWithEmail(data: {
       avatar: data.avatar || '😀',
       emailVerified: fbUser.emailVerified,
       authProvider: 'password',
+      idToken: idToken || undefined,
       createdAt: new Date().toISOString(),
       upiAccounts: data.upiId?.trim()
         ? [
@@ -280,6 +286,11 @@ export async function signInWithEmail(
     const cred = await signInWithEmailAndPassword(auth, email.trim(), pass);
     const fbUser = cred.user;
 
+    let idToken = '';
+    try {
+      idToken = await fbUser.getIdToken();
+    } catch {}
+
     let account: UserAccount = {
       id: fbUser.uid,
       username: fbUser.email?.split('@')[0] || `user_${Date.now()}`,
@@ -288,6 +299,7 @@ export async function signInWithEmail(
       avatar: '😀',
       emailVerified: fbUser.emailVerified,
       authProvider: 'password',
+      idToken: idToken || undefined,
       createdAt: new Date().toISOString(),
     };
 

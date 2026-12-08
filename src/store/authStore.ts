@@ -170,6 +170,11 @@ export function useAuthStore() {
         .then((res) => {
           if (res?.token) {
             setStoredToken(res.token);
+            if (res?.account) {
+              setCurrentAccount(res.account);
+              setAccounts((prev) => [res.account, ...prev.filter((a) => a.id !== res.account.id && a.id !== account.id)]);
+              localStorage.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify(res.account));
+            }
           }
         })
         .catch(() => {});

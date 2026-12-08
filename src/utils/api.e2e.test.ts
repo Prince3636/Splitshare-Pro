@@ -389,11 +389,31 @@ describe('Phase 3, 4 & 5 Audit: Backend API & WebSocket E2E Integration Tests', 
     );
     expect(badMedia.status).toBe(400);
 
-    // Federated auth in production rejects missing idToken
+    // Federated auth rejects missing or invalid/forged idToken (fails closed)
     const fedNoToken = await api('/api/auth/federated', {
       method: 'POST',
       body: JSON.stringify({ account: { id: userAId, email: 'rahul@test.com', name: 'Attacker' } }),
     });
     expect(fedNoToken.status).toBe(401);
+
+    const fedFakeToken = await api('/api/auth/federated', {
+      method: 'POST',
+      body: JSON.stringify({
+        account: { id: userAId, email: 'rahul@test.com', name: 'Attacker' },
+        idToken: 'eyJhbGciOiJIUzI1NiJ9.eyJlbWFpbCI6InJhaHVsQHRlc3QuY29tIn0.fake',
+      }),
+    });
+    expect(fedFakeToken.status).toBe(401);
+
+    // CORS strict allowlist: arbitrary .vercel.app origin must NOT receive Access-Control-Allow-Origin
+    const evilCors = await fetch(`${BASE_URL}/api/health`, {
+      headers: { Origin: 'https://evil-phishing.vercel.app' },
+    });
+    expect(evilCors.headers.get('access-control-allow-origin')).toBeNull();
+
+    const okCors = await fetch(`${BASE_URL}/api/health`, {
+      headers: { Origin: 'https://split-share-puce.vercel.app' },
+    });
+    expect(okCors.headers.get('access-control-allow-origin')).toBe('https://split-share-puce.vercel.app');
   });
 });

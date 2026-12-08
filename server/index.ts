@@ -11,6 +11,7 @@ import jwt from 'jsonwebtoken';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import mongoose, { Schema } from 'mongoose';
+import admin from 'firebase-admin';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -49,10 +50,53 @@ if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 
-// Secure JWT Secret from environment (never hardcode in production)
-const JWT_SECRET = process.env.JWT_SECRET || 'splitshare-prod-secret-key-change-in-env-984729';
-if (process.env.NODE_ENV === 'production' && (!process.env.JWT_SECRET || process.env.JWT_SECRET.includes('splitshare-prod-secret'))) {
-  console.warn('⚠️ SECURITY WARNING: Using default/weak JWT_SECRET in production. Set a random JWT_SECRET in environment variables.');
+// Secure JWT Secret from environment (mandatory in production; never hardcode fallback)
+const rawJwtSecret = process.env.JWT_SECRET;
+const isWeakJwtSecret =
+  !rawJwtSecret ||
+  rawJwtSecret.includes('splitshare-prod-secret') ||
+  rawJwtSecret.length < 16;
+
+if (process.env.NODE_ENV === 'production' && isWeakJwtSecret) {
+  throw new Error(
+    'FATAL SECURITY ERROR: JWT_SECRET environment variable must be set (min 16 characters) in production.'
+  );
+}
+const JWT_SECRET = !isWeakJwtSecret ? rawJwtSecret! : crypto.randomBytes(32).toString('hex');
+
+// Initialize Firebase Admin SDK for server-side cryptographic ID token verification
+let isFirebaseAdminReady = false;
+try {
+  if (admin.apps.length === 0) {
+    const rawSa = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    const projectId = process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID;
+    if (rawSa) {
+      const jsonStr = rawSa.trim().startsWith('{')
+        ? rawSa
+        : Buffer.from(rawSa, 'base64').toString('utf8');
+      const serviceAccount = JSON.parse(jsonStr);
+      admin.initializeApp({
+        credential: admin.credential.cert(serviceAccount),
+      });
+      isFirebaseAdminReady = true;
+    } else if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+      admin.initializeApp({
+        credential: admin.credential.applicationDefault(),
+      });
+      isFirebaseAdminReady = true;
+    } else if (projectId) {
+      admin.initializeApp({ projectId });
+      isFirebaseAdminReady = true;
+    } else {
+      console.warn(
+        '⚠️ Firebase Admin SDK not configured (set FIREBASE_SERVICE_ACCOUNT_JSON or FIREBASE_PROJECT_ID). Federated login will fail closed.'
+      );
+    }
+  } else {
+    isFirebaseAdminReady = true;
+  }
+} catch (fbErr: any) {
+  console.error('⚠️ Firebase Admin initialization failed (federated auth will fail closed):', fbErr?.message || fbErr);
 }
 
 // MongoDB Atlas Configuration & Flexible Auto-Sync
@@ -252,34 +296,40 @@ const app = express();
 // Security Headers & Rate Limiting
 app.use(helmet());
 
-// Hardened CORS policy: Restrict to official web app, Capacitor mobile origins & local development
-const allowedOrigins = [
-  'https://split-share-puce.vercel.app',
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-  'capacitor://localhost',
-  'ionic://localhost',
-  'http://localhost',
-];
+// Hardened CORS policy: Strict exact-origin allowlist configured via environment variables
+const defaultAllowedOrigins =
+  process.env.NODE_ENV === 'production'
+    ? [
+        'https://split-share-puce.vercel.app',
+        'capacitor://localhost',
+        'ionic://localhost',
+        'http://localhost',
+        'https://localhost',
+      ]
+    : [
+        'https://split-share-puce.vercel.app',
+        'http://localhost:5173',
+        'http://127.0.0.1:5173',
+        'capacitor://localhost',
+        'ionic://localhost',
+        'http://localhost',
+        'https://localhost',
+      ];
 
-if (process.env.CORS_ALLOWED_ORIGINS) {
-  const custom = process.env.CORS_ALLOWED_ORIGINS.split(',').map((o) => o.trim());
-  allowedOrigins.push(...custom);
-}
+const envAllowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((o) => o.trim().replace(/\/$/, ''))
+  .filter(Boolean);
+
+const allowedOrigins = Array.from(new Set([...defaultAllowedOrigins, ...envAllowedOrigins]));
 
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow requests with no origin (such as mobile apps, native curl, or Capacitor webview)
+      // Allow requests with no Origin header (native mobile apps, Capacitor webviews, server-to-server)
       if (!origin) return callback(null, true);
-      if (
-        allowedOrigins.includes(origin) ||
-        origin.endsWith('.vercel.app') ||
-        origin.startsWith('http://localhost:') ||
-        origin.startsWith('http://127.0.0.1:') ||
-        origin.startsWith('http://192.168.') ||
-        origin.startsWith('http://10.')
-      ) {
+      const cleanOrigin = origin.replace(/\/$/, '');
+      if (allowedOrigins.includes(cleanOrigin)) {
         return callback(null, true);
       }
       return callback(new Error('Blocked by SplitShare CORS policy'));
@@ -511,56 +561,66 @@ app.post('/api/auth/signin', authLimiter, async (req: Request, res: Response) =>
   }
 });
 
-// Federated / Social Sign-In (Exchanges verified profile for SplitShare JWT)
+// Federated / Social Sign-In (Verifies Firebase ID Token via firebase-admin & exchanges for SplitShare JWT)
 app.post('/api/auth/federated', authLimiter, async (req: Request, res: Response) => {
   try {
     const { account, idToken } = req.body;
-    if (!account || !account.id || !account.email) {
-      return res.status(400).json({ success: false, error: 'Valid account profile required.' });
-    }
-
-    const cleanEmail = account.email.trim().toLowerCase();
-
-    // Cryptographic token verification for Google / Firebase identities
-    if (idToken) {
-      try {
-        const verifyRes = await fetch(
-          `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`
-        );
-        if (verifyRes.ok) {
-          const tokenInfo = (await verifyRes.json()) as any;
-          if (tokenInfo.email && tokenInfo.email.toLowerCase() !== cleanEmail) {
-            return res.status(401).json({ success: false, error: 'Email does not match verified identity token.' });
-          }
-        } else {
-          return res.status(401).json({ success: false, error: 'Invalid Google identity token.' });
-        }
-      } catch (tokenErr) {
-        console.warn('Identity token verification unreachable:', tokenErr);
-      }
-    } else if (process.env.NODE_ENV === 'production') {
+    const rawToken = idToken || account?.idToken;
+    if (!rawToken || typeof rawToken !== 'string') {
       return res.status(401).json({ success: false, error: 'Cryptographic identity token is required for federated sign-in.' });
     }
 
+    if (!isFirebaseAdminReady) {
+      return res.status(401).json({
+        success: false,
+        error: 'Federated authentication verification is unavailable on server.',
+      });
+    }
+
+    // Fail closed: cryptographically verify Firebase ID token using firebase-admin
+    let decodedToken: admin.auth.DecodedIdToken;
+    try {
+      decodedToken = await admin.auth().verifyIdToken(rawToken);
+    } catch {
+      return res.status(401).json({ success: false, error: 'Invalid or expired federated identity token.' });
+    }
+
+    const verifiedEmail = (decodedToken.email || '').trim().toLowerCase();
+    const verifiedUid = decodedToken.uid;
+    if (!verifiedEmail || !verifiedUid) {
+      return res.status(401).json({ success: false, error: 'Verified identity token lacks a valid email or UID.' });
+    }
+
+    if (account?.email && account.email.trim().toLowerCase() !== verifiedEmail) {
+      return res.status(401).json({ success: false, error: 'Email does not match verified identity token.' });
+    }
+
+    // NEVER trust client-supplied account.id to look up or overwrite existing accounts
     let found = (db.accounts || []).find(
-      (a: any) => a.id === account.id || a.email.toLowerCase() === cleanEmail
+      (a: any) =>
+        a.firebaseUid === verifiedUid ||
+        (a.email && a.email.toLowerCase() === verifiedEmail)
     );
 
     if (!found) {
       found = {
-        id: account.id,
-        username: account.username || cleanEmail.split('@')[0],
-        email: cleanEmail,
-        name: account.name || 'SplitShare User',
-        avatar: account.avatar || '😎',
-        phone: account.phone || undefined,
-        upiId: account.upiId || undefined,
-        upiAccounts: account.upiAccounts || [],
+        id: 'u_' + crypto.randomUUID(),
+        firebaseUid: verifiedUid,
+        username: (account?.username || verifiedEmail.split('@')[0]).trim().toLowerCase(),
+        email: verifiedEmail,
+        name: account?.name?.trim() || decodedToken.name || 'SplitShare User',
+        avatar: account?.avatar || '😎',
+        phone: account?.phone || undefined,
+        upiId: account?.upiId || undefined,
+        upiAccounts: Array.isArray(account?.upiAccounts) ? account.upiAccounts : [],
         createdAt: new Date().toISOString(),
       };
       db.accounts.push(found);
       saveDatabase();
       broadcastScopedState();
+    } else if (!found.firebaseUid) {
+      found.firebaseUid = verifiedUid;
+      saveDatabase();
     }
 
     const token = jwt.sign(
