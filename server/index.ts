@@ -275,6 +275,31 @@ function sanitizeAccount(account: any) {
   return safe;
 }
 
+const ALLOWED_BASE64_IMAGE_REGEX = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+const MAX_IMAGE_DATA_URL_LENGTH = 800 * 1024;
+
+function validateBase64Image(
+  raw: unknown,
+  label: string = 'Image'
+): { valid: boolean; value?: string; error?: string } {
+  if (raw === undefined || raw === null || raw === '') {
+    return { valid: true, value: undefined };
+  }
+  if (typeof raw !== 'string') {
+    return { valid: false, error: `${label} must be a valid base64 image string.` };
+  }
+  if (raw.length > MAX_IMAGE_DATA_URL_LENGTH) {
+    return { valid: false, error: `${label} is too large (max 600KB allowed).` };
+  }
+  if (!ALLOWED_BASE64_IMAGE_REGEX.test(raw)) {
+    return {
+      valid: false,
+      error: `${label} must be a PNG, JPEG, WEBP, or GIF base64 image.`,
+    };
+  }
+  return { valid: true, value: raw };
+}
+
 // Scoped state: Only return data that belongs to the user or groups user is in (Multi-Tenancy)
 function getScopedStateForUser(userId: string, userEmail?: string) {
   const cleanEmail = (userEmail || '').toLowerCase();
@@ -689,7 +714,7 @@ app.post('/api/auth/federated', authLimiter, async (req: Request, res: Response)
   }
 });
 
-// Update Profile (IDOR Protected: Caller updates only their own account)
+// Update Profile (IDOR Protected + Strict Editable Field Whitelist)
 app.post('/api/auth/update', requireAuth, (req: AuthenticatedRequest, res: Response) => {
   const userId = req.user!.id;
   const { updates } = req.body;
@@ -699,7 +724,56 @@ app.post('/api/auth/update', requireAuth, (req: AuthenticatedRequest, res: Respo
     return res.status(404).json({ success: false, error: 'User not found.' });
   }
 
-  const { password: _p, id: _id, ...safeUpdates } = updates || {};
+  if (!updates || typeof updates !== 'object' || Array.isArray(updates)) {
+    return res.status(400).json({ success: false, error: 'Valid profile updates object is required.' });
+  }
+
+  // Strictly whitelist editable fields only (never allow email, emailVerified, id, username, firebaseUid, or password)
+  const safeUpdates: Record<string, any> = {};
+
+  if (typeof updates.name === 'string') {
+    const trimmedName = updates.name.trim();
+    if (!trimmedName || trimmedName.length > 80) {
+      return res.status(400).json({ success: false, error: 'Name must be between 1 and 80 characters.' });
+    }
+    safeUpdates.name = trimmedName;
+  }
+  if (typeof updates.avatar === 'string' && updates.avatar.length <= 20) {
+    safeUpdates.avatar = updates.avatar;
+  }
+  if (updates.phone === undefined || typeof updates.phone === 'string') {
+    if (updates.phone !== undefined) {
+      safeUpdates.phone = updates.phone.trim().slice(0, 30) || undefined;
+    }
+  }
+  if (updates.upiId === undefined || typeof updates.upiId === 'string') {
+    if (updates.upiId !== undefined) {
+      safeUpdates.upiId = updates.upiId.trim().slice(0, 100) || undefined;
+    }
+  }
+  if (typeof updates.preferredCurrency === 'string' && updates.preferredCurrency.length <= 10) {
+    safeUpdates.preferredCurrency = updates.preferredCurrency.trim().toUpperCase();
+  }
+  if (Array.isArray(updates.upiAccounts)) {
+    const cleanAccounts: any[] = [];
+    for (const acc of updates.upiAccounts.slice(0, 10)) {
+      if (!acc || typeof acc !== 'object') continue;
+      const qrCheck = validateBase64Image(acc.customQrImage, 'Custom QR image');
+      if (!qrCheck.valid) {
+        return res.status(400).json({ success: false, error: qrCheck.error });
+      }
+      cleanAccounts.push({
+        id: typeof acc.id === 'string' ? acc.id : 'upi_' + crypto.randomUUID(),
+        label: String(acc.label || 'Primary UPI').trim().slice(0, 50),
+        upiId: String(acc.upiId || '').trim().slice(0, 100),
+        isDefault: Boolean(acc.isDefault),
+        customQrImage: qrCheck.value,
+        createdAt: typeof acc.createdAt === 'string' ? acc.createdAt : new Date().toISOString(),
+      });
+    }
+    safeUpdates.upiAccounts = cleanAccounts;
+  }
+
   db.accounts[idx] = { ...db.accounts[idx], ...safeUpdates };
 
   // Sync profile details in groups
@@ -709,9 +783,10 @@ app.post('/api/auth/update', requireAuth, (req: AuthenticatedRequest, res: Respo
         return {
           ...m,
           name: safeUpdates.name || m.name,
+          avatar: safeUpdates.avatar || m.avatar,
           phone: safeUpdates.phone !== undefined ? safeUpdates.phone : m.phone,
           upiId: safeUpdates.upiId !== undefined ? safeUpdates.upiId : m.upiId,
-          upiAccounts: safeUpdates.upiAccounts || m.upiAccounts,
+          upiAccounts: safeUpdates.upiAccounts !== undefined ? safeUpdates.upiAccounts : m.upiAccounts,
         };
       }
       return m;
@@ -1242,6 +1317,11 @@ app.post('/api/settlements', requireAuth, (req: AuthenticatedRequest, res: Respo
     return res.status(400).json({ success: false, error: 'Payment recipient is not a member of this group.' });
   }
 
+  const proofCheck = validateBase64Image(proofImage, 'Payment proof');
+  if (!proofCheck.valid) {
+    return res.status(400).json({ success: false, error: proofCheck.error });
+  }
+
   const debtorAccount = (db.accounts || []).find((a: any) => a.id === actualFromId);
   const debtorMember = (group.members || []).find((m: any) => m.id === actualFromId);
   const debtorName = debtorAccount?.name || debtorMember?.name || 'Someone';
@@ -1253,7 +1333,7 @@ app.post('/api/settlements', requireAuth, (req: AuthenticatedRequest, res: Respo
     toMemberId: actualToId,
     amount: numAmount,
     upiRef: upiRef?.trim() || undefined,
-    proofImage: proofImage || undefined,
+    proofImage: proofCheck.value,
     date: new Date().toISOString(),
     confirmed: true, // Marked recorded
   };
@@ -1265,8 +1345,8 @@ app.post('/api/settlements', requireAuth, (req: AuthenticatedRequest, res: Respo
     id: 'notif_' + crypto.randomUUID(),
     recipientUserId: notifyUserId,
     type: 'SETTLEMENT',
-    title: proofImage ? 'Payment Proof Received 🧾' : 'Payment Recorded / Settled 💸',
-    message: `${debtorName} recorded a ₹${numAmount.toFixed(0)} payment in "${group.name}".${proofImage ? ' Screenshot attached.' : ''}`,
+    title: proofCheck.value ? 'Payment Proof Received 🧾' : 'Payment Recorded / Settled 💸',
+    message: `${debtorName} recorded a ₹${numAmount.toFixed(0)} payment in "${group.name}".${proofCheck.value ? ' Screenshot attached.' : ''}`,
     groupId,
     createdAt: new Date().toISOString(),
     read: false,
@@ -1373,20 +1453,12 @@ app.post('/api/groups/:groupId/messages', requireAuth, (req: AuthenticatedReques
     return res.status(400).json({ success: false, error: 'Message text cannot exceed 2000 characters.' });
   }
 
-  // Validate and cap mediaUrl (max 800KB base64 payload to prevent memory exhaustion / DoS)
-  let cleanMediaUrl: string | undefined = undefined;
-  if (mediaUrl) {
-    if (typeof mediaUrl !== 'string') {
-      return res.status(400).json({ success: false, error: 'Invalid media format.' });
-    }
-    if (mediaUrl.length > 800 * 1024) {
-      return res.status(400).json({ success: false, error: 'Attached photo is too large (max 600KB allowed).' });
-    }
-    if (!mediaUrl.startsWith('data:image/') && !mediaUrl.startsWith('https://')) {
-      return res.status(400).json({ success: false, error: 'Only image attachments are allowed.' });
-    }
-    cleanMediaUrl = mediaUrl;
+  // Validate and cap mediaUrl (strictly PNG/JPEG/WEBP/GIF base64, max 800KB; blocks SVG and scripts)
+  const mediaCheck = validateBase64Image(mediaUrl, 'Chat image');
+  if (!mediaCheck.valid) {
+    return res.status(400).json({ success: false, error: mediaCheck.error });
   }
+  const cleanMediaUrl = mediaCheck.value;
 
   const group = (db.groups || []).find((g: any) => g.id === groupId);
   if (!group || !(group.members || []).some((m: any) => m.id === req.user!.id)) {

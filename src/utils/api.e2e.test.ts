@@ -441,6 +441,68 @@ describe('Phase 3, 4 & 5 Audit: Backend API & WebSocket E2E Integration Tests', 
     );
     expect(badMedia.status).toBe(400);
 
+    // Block SVG in chat & proofImage, allow valid PNG base64 (BUG-13)
+    const svgChat = await api(
+      `/api/groups/${groupId}/messages`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          text: 'svg test',
+          mediaUrl: 'data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+PC9zdmc+',
+        }),
+      },
+      tokenA
+    );
+    expect(svgChat.status).toBe(400);
+
+    const svgProof = await api(
+      '/api/settlements',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          groupId,
+          fromMemberId: userBId,
+          toMemberId: userAId,
+          amount: 10,
+          proofImage: 'data:image/svg+xml;base64,PHN2Zy8+',
+        }),
+      },
+      tokenB
+    );
+    expect(svgProof.status).toBe(400);
+
+    const validPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const okChatImg = await api(
+      `/api/groups/${groupId}/messages`,
+      { method: 'POST', body: JSON.stringify({ text: 'receipt', mediaUrl: validPng }) },
+      tokenA
+    );
+    expect(okChatImg.status).toBe(200);
+
+    // Profile update whitelist: cannot alter email, emailVerified, id, or username (BUG-13)
+    const updateRes = await api(
+      '/api/auth/update',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          updates: {
+            id: 'hijacked_id',
+            email: 'hijacked@evil.com',
+            emailVerified: true,
+            username: 'hijacked_user',
+            name: 'Rahul Updated',
+          },
+        }),
+      },
+      tokenA
+    );
+    expect(updateRes.status).toBe(200);
+    expect(updateRes.json.account.id).toBe(userAId);
+    expect(updateRes.json.account.email).toBe('rahul@test.com');
+    expect(updateRes.json.account.emailVerified).toBeUndefined();
+    expect(updateRes.json.account.username).toBe('rahul');
+    expect(updateRes.json.account.name).toBe('Rahul Updated');
+
     // Federated auth rejects missing or invalid/forged idToken (fails closed)
     const fedNoToken = await api('/api/auth/federated', {
       method: 'POST',
