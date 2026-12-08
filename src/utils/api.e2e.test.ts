@@ -226,13 +226,16 @@ describe('Phase 3, 4 & 5 Audit: Backend API & WebSocket E2E Integration Tests', 
     const acceptB = await api(`/api/invites/${inviteId}/accept`, { method: 'POST' }, tokenB);
     expect(acceptB.status).toBe(200);
 
-    // Verify User B receives scoped INIT_STATE via WebSocket
+    // Verify User B receives scoped INIT_STATE via WebSocket using first-message AUTH (never URL query token)
     const wsPayload = await new Promise<any>((resolve, reject) => {
-      const ws = new WebSocket(`ws://127.0.0.1:${TEST_PORT}/ws?token=${encodeURIComponent(tokenB)}`);
+      const ws = new WebSocket(`ws://127.0.0.1:${TEST_PORT}/ws`);
       const timer = setTimeout(() => {
         ws.close();
         reject(new Error('WS timeout'));
       }, 5000);
+      ws.on('open', () => {
+        ws.send(JSON.stringify({ type: 'AUTH', token: tokenB }));
+      });
       ws.on('message', (raw) => {
         clearTimeout(timer);
         const parsed = JSON.parse(raw.toString());
@@ -243,7 +246,54 @@ describe('Phase 3, 4 & 5 Audit: Backend API & WebSocket E2E Integration Tests', 
     });
     expect(wsPayload.type).toBe('INIT_STATE');
     expect(wsPayload.payload.groups.some((g: any) => g.id === groupId)).toBe(true);
-  });
+
+    // Reject WebSocket if invalid token is sent in first AUTH message
+    const badAuthCode = await new Promise<number>((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${TEST_PORT}/ws`);
+      const timer = setTimeout(() => reject(new Error('Expected close 4001')), 4000);
+      ws.on('open', () => {
+        ws.send(JSON.stringify({ type: 'AUTH', token: 'invalid.jwt.token' }));
+      });
+      ws.on('close', (code) => {
+        clearTimeout(timer);
+        resolve(code);
+      });
+      ws.on('error', reject);
+    });
+    expect(badAuthCode).toBe(4001);
+
+    // Reject WebSocket if query param token is used without sending AUTH message (first message not AUTH)
+    const queryIgnoredCode = await new Promise<number>((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${TEST_PORT}/ws?token=${encodeURIComponent(tokenB)}`);
+      const timer = setTimeout(() => reject(new Error('Expected close 4001')), 4000);
+      ws.on('open', () => {
+        ws.send(JSON.stringify({ type: 'PING' }));
+      });
+      ws.on('close', (code) => {
+        clearTimeout(timer);
+        resolve(code);
+      });
+      ws.on('error', reject);
+    });
+    expect(queryIgnoredCode).toBe(4001);
+
+    // Close unauthenticated WebSocket automatically on auth timeout (WS_AUTH_TIMEOUT_MS = 5s)
+    const timeoutCloseCode = await new Promise<number>((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${TEST_PORT}/ws`);
+      const timer = setTimeout(() => reject(new Error('Expected WS timeout close 4001')), 8000);
+      ws.on('message', () => {
+        clearTimeout(timer);
+        ws.close();
+        reject(new Error('Unauthenticated WS should never receive state'));
+      });
+      ws.on('close', (code) => {
+        clearTimeout(timer);
+        resolve(code);
+      });
+      ws.on('error', reject);
+    });
+    expect(timeoutCloseCode).toBe(4001);
+  }, 15000);
 
   it('validates expense edge cases (0, negative, split mismatch) and exposes negative split item gap', async () => {
     // Zero amount rejected

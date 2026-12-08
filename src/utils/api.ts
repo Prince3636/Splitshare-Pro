@@ -288,10 +288,10 @@ export function connectWebSocket(onStateUpdate: (data: any) => void) {
   let wsUrl = '';
   if (backendBase) {
     const wsBase = backendBase.replace(/^http/, 'ws');
-    wsUrl = `${wsBase}/ws?token=${encodeURIComponent(token)}`;
+    wsUrl = `${wsBase}/ws`;
   } else {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    wsUrl = `${protocol}//${window.location.host}/ws?token=${encodeURIComponent(token)}`;
+    wsUrl = `${protocol}//${window.location.host}/ws`;
   }
 
   let ws: WebSocket | null = null;
@@ -307,6 +307,12 @@ export function connectWebSocket(onStateUpdate: (data: any) => void) {
 
       ws.onopen = () => {
         reconnectAttempts = 0;
+        const activeToken = getStoredToken();
+        if (!activeToken) {
+          ws?.close(4001, 'Token required');
+          return;
+        }
+        ws?.send(JSON.stringify({ type: 'AUTH', token: activeToken }));
       };
 
       ws.onmessage = (event) => {

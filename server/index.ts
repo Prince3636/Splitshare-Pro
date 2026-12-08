@@ -498,33 +498,61 @@ interface AuthenticatedSocket extends WebSocket {
   userEmail?: string;
 }
 
-wss.on('connection', async (ws: AuthenticatedSocket, req) => {
-  if (!isDatabaseReady) {
-    await dbReadyPromise;
-  }
-  const url = new URL(req.url || '', `http://${req.headers.host}`);
-  const token = url.searchParams.get('token');
+const WS_AUTH_TIMEOUT_MS = Number(process.env.WS_AUTH_TIMEOUT_MS) || 5000;
 
-  if (token) {
+wss.on('connection', (ws: AuthenticatedSocket) => {
+  const authTimer = setTimeout(() => {
+    if (!ws.userId) {
+      ws.close(4001, 'Authentication timeout');
+    }
+  }, WS_AUTH_TIMEOUT_MS);
+
+  ws.on('close', () => {
+    clearTimeout(authTimer);
+  });
+
+  ws.on('message', async (rawData) => {
+    // Already authenticated: ignore further messages
+    if (ws.userId) return;
+
+    let msg: any;
     try {
-      const decoded = jwt.verify(token, JWT_SECRET) as any;
-      ws.userId = decoded.id;
-      ws.userEmail = decoded.email;
-      // Send scoped state only
-      ws.send(
-        JSON.stringify({
-          type: 'INIT_STATE',
-          payload: getScopedStateForUser(ws.userId, ws.userEmail),
-        })
-      );
-    } catch (e) {
-      ws.close(4001, 'Unauthorized');
+      msg = JSON.parse(rawData.toString());
+    } catch {
+      clearTimeout(authTimer);
+      ws.close(4001, 'Invalid auth payload');
       return;
     }
-  } else {
-    // If not authenticated, close connection
-    ws.close(4001, 'Token Required');
-  }
+
+    if (msg?.type !== 'AUTH' || typeof msg?.token !== 'string' || !msg.token) {
+      clearTimeout(authTimer);
+      ws.close(4001, 'Authentication required');
+      return;
+    }
+
+    try {
+      const decoded = jwt.verify(msg.token, JWT_SECRET) as any;
+      clearTimeout(authTimer);
+      ws.userId = decoded.id;
+      ws.userEmail = decoded.email;
+
+      if (!isDatabaseReady) {
+        await dbReadyPromise;
+      }
+
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(
+          JSON.stringify({
+            type: 'INIT_STATE',
+            payload: getScopedStateForUser(ws.userId, ws.userEmail),
+          })
+        );
+      }
+    } catch {
+      clearTimeout(authTimer);
+      ws.close(4001, 'Unauthorized');
+    }
+  });
 });
 
 // Broadcast scoped update to each connected client individually
