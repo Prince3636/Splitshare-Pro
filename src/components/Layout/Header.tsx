@@ -1,5 +1,6 @@
 import React from 'react';
 import { Member, UserAccount } from '../../types';
+import { showConfirm } from '../../utils/feedback';
 import { RotateCcw, ChevronDown, CheckCircle2, Bell, User, LogIn, UserPlus, LogOut } from 'lucide-react';
 
 interface HeaderProps {
@@ -160,10 +161,16 @@ export const Header: React.FC<HeaderProps> = ({
                   {/* Clear all data */}
                   <div className="border-t border-slate-100 pt-1">
                     <button
-                      onClick={() => {
-                        if (confirm('Clear all groups, bills, and start fresh?')) {
+                      onClick={async () => {
+                        setDropdownOpen(false);
+                        const confirmed = await showConfirm({
+                          title: 'Clear All Local Data?',
+                          message: 'Clear all cached groups and bills on this device and start fresh?',
+                          confirmLabel: 'Clear Data',
+                          danger: true,
+                        });
+                        if (confirmed) {
                           onResetData();
-                          setDropdownOpen(false);
                         }
                       }}
                       className="w-full px-3 py-1.5 flex items-center gap-2 text-rose-600 hover:bg-rose-50 text-xs font-medium transition-colors"

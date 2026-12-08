@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Member, Group } from '../../types';
+import { showToast } from '../../utils/feedback';
 import { X, Check, UserPlus, Sparkles } from 'lucide-react';
 
 interface CreateGroupModalProps {
@@ -62,7 +63,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
   const handleAddNewFriend = (e: React.FormEvent) => {
     e.preventDefault();
     if (!friendName.trim()) {
-      alert("Please enter your friend's name");
+      showToast("Please enter your friend's name.", 'error');
       return;
     }
     const created = onAddMember({
@@ -81,11 +82,11 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      alert('Please enter a group name');
+      showToast('Please enter a group name.', 'error');
       return;
     }
     if (selectedMemberIds.length < 2) {
-      alert('Please add or select at least 1 other friend for this group!');
+      showToast('Please add or select at least 1 other friend for this group!', 'warning');
       return;
     }
 

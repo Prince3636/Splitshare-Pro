@@ -4,6 +4,7 @@ import { calculateBalances } from '../../utils/debtSimplifier';
 import { formatCurrency, formatRelativeDate, CATEGORY_DETAILS } from '../../utils/formatters';
 import { formatForeignExpense } from '../../utils/currencies';
 import { haptics } from '../../utils/haptics';
+import { showToast, showConfirm } from '../../utils/feedback';
 import { 
   Plus, 
   ArrowUpRight, 
@@ -236,12 +237,21 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
     } catch {}
   };
 
-  const handleLeaveGroupClick = () => {
+  const handleLeaveGroupClick = async () => {
     if (Math.abs(myBalance) > 0.01) {
-      alert(`You cannot leave the group until your balance (${formatCurrency(myBalance)}) is settled!`);
+      showToast(
+        `You cannot leave the group until your balance (${formatCurrency(myBalance, group.currency || '₹')}) is settled!`,
+        'warning'
+      );
       return;
     }
-    if (confirm(`Are you sure you want to leave "${group.name}"?`)) {
+    const confirmed = await showConfirm({
+      title: 'Leave Group?',
+      message: `Are you sure you want to leave "${group.name}"?`,
+      confirmLabel: 'Leave Group',
+      danger: true,
+    });
+    if (confirmed) {
       onLeaveGroup(group.id);
     }
   };
@@ -711,9 +721,9 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                                   onClick={async () => {
                                     const res = await onSendReminder(expense.id, mId);
                                     if (res && !res.success) {
-                                      alert(res.error || 'Could not send reminder. Please try again later.');
+                                      showToast(res.error || 'Could not send reminder. Please try again later.', 'error');
                                     } else {
-                                      alert(`Re-request reminder sent to ${target?.name || 'member'}!`);
+                                      showToast(`Re-request reminder sent to ${target?.name || 'member'}!`, 'success');
                                     }
                                   }}
                                   className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[10px] flex items-center gap-1 transition-colors"

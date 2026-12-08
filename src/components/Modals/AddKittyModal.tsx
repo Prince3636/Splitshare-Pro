@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Group, Member } from '../../types';
+import { showToast } from '../../utils/feedback';
 import { X, PiggyBank, ArrowDownRight, ArrowUpRight } from 'lucide-react';
 
 interface AddKittyModalProps {
@@ -31,7 +32,7 @@ export const AddKittyModal: React.FC<AddKittyModalProps> = ({
     e.preventDefault();
     const amount = parseFloat(amountStr);
     if (!amount || amount <= 0) {
-      alert('Please enter a valid amount');
+      showToast('Please enter a valid positive amount.', 'error');
       return;
     }
 
@@ -42,7 +43,7 @@ export const AddKittyModal: React.FC<AddKittyModalProps> = ({
       });
     } else {
       if (!title.trim()) {
-        alert('Please describe what this kitty expense was for');
+        showToast('Please describe what this kitty expense was for.', 'error');
         return;
       }
       onAddExpense({

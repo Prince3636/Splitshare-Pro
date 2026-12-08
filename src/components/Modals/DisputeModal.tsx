@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Expense, Member } from '../../types';
 import { formatCurrency } from '../../utils/formatters';
+import { showToast } from '../../utils/feedback';
 import { X, AlertTriangle, Send } from 'lucide-react';
 
 interface DisputeModalProps {
@@ -27,7 +28,7 @@ export const DisputeModal: React.FC<DisputeModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!note.trim()) {
-      alert('Please explain the issue or query for the group.');
+      showToast('Please explain the issue or query for the group.', 'warning');
       return;
     }
     onDispute(expense.id, note.trim());

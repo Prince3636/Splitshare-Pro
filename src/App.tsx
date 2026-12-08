@@ -6,6 +6,8 @@ import { Group, Member, Expense } from './types';
 import { Header } from './components/Layout/Header';
 import { BottomNav, NavTab } from './components/Layout/BottomNav';
 import { FloatingAlert } from './components/Common/FloatingAlert';
+import { FeedbackHost } from './components/Common/FeedbackHost';
+import { showToast } from './utils/feedback';
 import { ArrowLeft, AlertTriangle, RefreshCw, Trash2 } from 'lucide-react';
 import { haptics } from './utils/haptics';
 import { createUniqueId } from './utils/formatters';
@@ -259,15 +261,19 @@ export const App: React.FC = () => {
   // If no account is logged in, show the clean Login & Sign Up screen first (zero demo data)
   if (!currentAccount) {
     return (
-      <Suspense fallback={<div className="min-h-screen bg-slate-900 flex items-center justify-center text-white text-xs">Loading SplitShare...</div>}>
-        <AuthScreen onSignIn={signIn} onSignUp={signUp} onSetAccount={setLoggedInAccount} />
-      </Suspense>
+      <>
+        <FeedbackHost />
+        <Suspense fallback={<div className="min-h-screen bg-slate-900 flex items-center justify-center text-white text-xs">Loading SplitShare...</div>}>
+          <AuthScreen onSignIn={signIn} onSignUp={signUp} onSetAccount={setLoggedInAccount} />
+        </Suspense>
+      </>
     );
   }
 
   return (
     <div className="min-h-screen min-h-[100dvh] bg-slate-100 flex justify-center text-slate-900 selection:bg-emerald-500 selection:text-white">
       <div className="w-full max-w-md min-h-screen min-h-[100dvh] bg-slate-50 flex flex-col shadow-2xl relative border-x border-slate-200 overflow-x-hidden">
+        <FeedbackHost />
         {/* Floating Top Alert Banner for Pending Bills & Invites */}
         <FloatingAlert
           notifications={notifications}
@@ -403,16 +409,18 @@ export const App: React.FC = () => {
                     const res = deleteGroup(gId, currentUser.id);
                     if (res.success) {
                       setSelectedGroup(null);
+                      showToast('Group deleted.', 'success');
                     } else {
-                      alert(res.error || 'Failed to delete group');
+                      showToast(res.error || 'Failed to delete group', 'error');
                     }
                   }}
                   onLeaveGroup={(gId) => {
                     const res = leaveGroup(gId, currentUser.id);
                     if (res.success) {
                       setSelectedGroup(null);
+                      showToast('You left the group.', 'success');
                     } else {
-                      alert(res.error || 'Failed to leave group');
+                      showToast(res.error || 'Failed to leave group', 'error');
                     }
                   }}
                 />

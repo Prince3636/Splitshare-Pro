@@ -42,6 +42,7 @@ import {
   FailedOfflineAction,
 } from '../utils/offlineQueue';
 import { createUniqueId } from '../utils/formatters';
+import { showToast } from '../utils/feedback';
 
 const getStorageKey = (accountId?: string) =>
   accountId ? `splitshare_state_${accountId}` : 'splitshare_state_anon';
@@ -291,7 +292,7 @@ export function useAppStore(currentAccount: UserAccount | null) {
     const cleanEmail = email.trim().toLowerCase();
 
     if (group.members.some((m: Member) => m.email?.toLowerCase() === cleanEmail)) {
-      alert('This user is already a member of this group!');
+      showToast('This user is already a member of this group!', 'warning');
       return null;
     }
 

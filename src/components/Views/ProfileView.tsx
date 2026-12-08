@@ -3,6 +3,7 @@ import { Member, Group, Expense, Settlement, UPIAccount } from '../../types';
 import { calculateBalances } from '../../utils/debtSimplifier';
 import { formatCurrency } from '../../utils/formatters';
 import { generateUPIQRCodeUrl } from '../../utils/upi';
+import { showToast, showConfirm } from '../../utils/feedback';
 import {
   SUPPORTED_CURRENCIES,
   getCurrencyConfig,
@@ -208,7 +209,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     if (!file) return;
 
     if (file.size > 2 * 1024 * 1024) {
-      alert('File size too large. Please select an image under 2MB.');
+      showToast('File size too large. Please select an image under 2MB.', 'error');
       return;
     }
 
@@ -226,7 +227,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const handleCreateUPI = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newUpiId.trim()) {
-      alert('Please enter a valid UPI ID');
+      showToast('Please enter a valid UPI ID.', 'warning');
       return;
     }
 
@@ -258,7 +259,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     e.preventDefault();
     if (!editingUpiAccount) return;
     if (!editUpiId.trim()) {
-      alert('Please enter a valid UPI ID');
+      showToast('Please enter a valid UPI ID.', 'warning');
       return;
     }
 
@@ -290,10 +291,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         setSelectedCurrency(gpsResult.currencyCode);
         onUpdateProfile({ preferredCurrency: gpsResult.currencyCode });
       } else {
-        alert(`Location detected from device timezone: ${detectedLocation.locationDetail}`);
+        showToast(`Location detected from device timezone: ${detectedLocation.locationDetail}`, 'info');
       }
     } catch {
-      alert('GPS location detection unavailable.');
+      showToast('GPS location detection unavailable.', 'warning');
     } finally {
       setIsGpsDetecting(false);
     }
@@ -301,7 +302,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const handleToggleNotifications = async () => {
     if (!isNotificationSupported()) {
-      alert('Push notifications are not supported on this browser.');
+      showToast('Push notifications are not supported on this browser.', 'warning');
       return;
     }
 
@@ -706,8 +707,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 {onDeleteUPIAccount && upiList.length > 1 ? (
                   <button
                     type="button"
-                    onClick={() => {
-                      if (confirm(`Delete payment account "${editingUpiAccount.label}"?`)) {
+                    onClick={async () => {
+                      const confirmed = await showConfirm({
+                        title: 'Delete Payment Account?',
+                        message: `Remove "${editingUpiAccount.label}" (${editingUpiAccount.upiId})?`,
+                        confirmLabel: 'Delete',
+                        danger: true,
+                      });
+                      if (confirmed) {
                         onDeleteUPIAccount(editingUpiAccount.id);
                         setEditingUpiAccount(null);
                       }
@@ -809,8 +816,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         </button>
                         {onDeleteUPIAccount && upiList.length > 1 && (
                           <button
-                            onClick={() => {
-                              if (confirm(`Remove ${acc.label}?`)) {
+                            onClick={async () => {
+                              const confirmed = await showConfirm({
+                                title: 'Remove UPI Account?',
+                                message: `Remove "${acc.label}" from your payment accounts?`,
+                                confirmLabel: 'Remove',
+                                danger: true,
+                              });
+                              if (confirmed) {
                                 onDeleteUPIAccount(acc.id);
                               }
                             }}
@@ -1164,10 +1177,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  if (confirm('Clear local offline cache? Your cloud data will sync on next refresh.')) {
+                onClick={async () => {
+                  const confirmed = await showConfirm({
+                    title: 'Clear Local Cache?',
+                    message: 'Clear local offline cache on this device? Your cloud data will sync on next refresh.',
+                    confirmLabel: 'Clear Cache',
+                    danger: true,
+                  });
+                  if (confirmed) {
                     onClearAllData();
                     setShowSecurityModal(false);
+                    showToast('Local cache cleared.', 'info');
                   }
                 }}
                 className="w-full py-2 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors shadow-2xs"
@@ -1192,18 +1212,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <button
                   type="button"
                   onClick={async () => {
-                    const confirmed = window.confirm(
-                      '⚠️ PERMANENT ACCOUNT DELETION\n\nAre you sure you want to permanently delete your SplitShare account? All your personal account details will be purged from our servers. This cannot be undone.'
-                    );
+                    const confirmed = await showConfirm({
+                      title: 'Permanent Account Deletion',
+                      message:
+                        'Are you sure you want to permanently delete your SplitShare account? All your personal account details will be purged from our servers. This cannot be undone.',
+                      confirmLabel: 'Delete Account',
+                      danger: true,
+                      requireText: 'DELETE',
+                      requirePlaceholder: 'DELETE',
+                    });
                     if (confirmed) {
-                      const check = window.prompt('Type DELETE to confirm permanent account deletion:');
-                      if (check === 'DELETE') {
-                        const res = await onDeleteAccount();
-                        if (res && !res.success) {
-                          alert(res.error || 'Could not delete account. Please settle any open balances first.');
-                        }
-                      } else {
-                        alert('Account deletion aborted: text did not match "DELETE".');
+                      const res = await onDeleteAccount();
+                      if (res && !res.success) {
+                        showToast(
+                          res.error || 'Could not delete account. Please settle any open balances first.',
+                          'error'
+                        );
                       }
                     }
                   }}

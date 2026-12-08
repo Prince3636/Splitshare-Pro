@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Member, UPIAccount } from '../../types';
 import { formatCurrency } from '../../utils/formatters';
+import { showToast } from '../../utils/feedback';
 import { X, QrCode, Smartphone, MessageCircle, CheckCircle, Copy, Check, Upload, Image as ImageIcon, Trash2 } from 'lucide-react';
 import { generateUPILink, generateAppSpecificUPILink, generateUPIQRCodeUrl } from '../../utils/upi';
 import { generateWhatsAppNudge } from '../../utils/whatsapp';
@@ -148,7 +149,7 @@ export const SettleUpModal: React.FC<SettleUpModalProps> = ({
       setProofImage(compressed);
     } catch (err) {
       console.error('Image upload failed', err);
-      alert('Could not process this screenshot. Please try another image.');
+      showToast('Could not process this screenshot. Please try another image.', 'error');
     } finally {
       setIsCompressing(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
