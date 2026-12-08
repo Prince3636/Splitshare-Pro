@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Expense, Member } from '../../types';
+import { formatCurrency } from '../../utils/formatters';
 import { X, AlertTriangle, Send } from 'lucide-react';
 
 interface DisputeModalProps {
@@ -7,6 +8,7 @@ interface DisputeModalProps {
   onClose: () => void;
   expense: Expense;
   currentUser: Member;
+  currency?: string;
   onDispute: (expenseId: string, note: string) => void;
 }
 
@@ -15,6 +17,7 @@ export const DisputeModal: React.FC<DisputeModalProps> = ({
   onClose,
   expense,
   currentUser,
+  currency = '₹',
   onDispute,
 }) => {
   const [note, setNote] = useState('');
@@ -56,7 +59,7 @@ export const DisputeModal: React.FC<DisputeModalProps> = ({
         <form onSubmit={handleSubmit} className="mt-4 space-y-3">
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">
             <p className="font-semibold text-slate-800">{expense.title}</p>
-            <p className="text-slate-500 mt-0.5">Total: ₹{expense.amount.toLocaleString('en-IN')}</p>
+            <p className="text-slate-500 mt-0.5">Total: {formatCurrency(expense.amount, currency)}</p>
           </div>
 
           <div>

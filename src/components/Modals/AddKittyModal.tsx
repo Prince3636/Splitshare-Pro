@@ -121,7 +121,7 @@ export const AddKittyModal: React.FC<AddKittyModalProps> = ({
 
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
-                  Amount Spent (₹)
+                  Amount Spent ({group.currency || '₹'})
                 </label>
                 <input
                   type="number"
@@ -171,7 +171,7 @@ export const AddKittyModal: React.FC<AddKittyModalProps> = ({
 
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
-                  Contribution Amount (₹)
+                  Contribution Amount ({group.currency || '₹'})
                 </label>
                 <input
                   type="number"

@@ -7,11 +7,14 @@ export function createUniqueId(prefix: string): string {
 }
 
 export function formatCurrency(amount: number, currency: string = '₹'): string {
-  const formatted = Math.abs(amount).toLocaleString('en-IN', {
+  const paise = Math.round(amount * 100);
+  const sign = paise < 0 ? '-' : '';
+  const absVal = Math.abs(paise) / 100;
+  const formatted = absVal.toLocaleString('en-IN', {
     maximumFractionDigits: 2,
-    minimumFractionDigits: amount % 1 === 0 ? 0 : 2,
+    minimumFractionDigits: absVal % 1 === 0 ? 0 : 2,
   });
-  return `${currency}${formatted}`;
+  return `${sign}${currency}${formatted}`;
 }
 
 export function formatRelativeDate(isoString: string): string {

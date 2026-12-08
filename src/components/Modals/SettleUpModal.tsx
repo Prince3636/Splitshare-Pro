@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Member, UPIAccount } from '../../types';
+import { formatCurrency } from '../../utils/formatters';
 import { X, QrCode, Smartphone, MessageCircle, CheckCircle, Copy, Check, Upload, Image as ImageIcon, Trash2 } from 'lucide-react';
 import { generateUPILink, generateAppSpecificUPILink, generateUPIQRCodeUrl } from '../../utils/upi';
 import { generateWhatsAppNudge } from '../../utils/whatsapp';
@@ -13,6 +14,7 @@ interface SettleUpModalProps {
   creditor: Member;
   amount: number;
   groupName: string;
+  currency?: string;
   onConfirmSettlement: (data: {
     fromMemberId: string;
     toMemberId: string;
@@ -29,6 +31,7 @@ export const SettleUpModal: React.FC<SettleUpModalProps> = ({
   creditor,
   amount,
   groupName,
+  currency = '₹',
   onConfirmSettlement,
 }) => {
   const [copied, setCopied] = useState(false);
@@ -212,7 +215,7 @@ export const SettleUpModal: React.FC<SettleUpModalProps> = ({
             <p className="text-xs font-medium text-emerald-100 uppercase tracking-wider">
               Settlement Amount
             </p>
-            <h1 className="text-3xl font-extrabold mt-1">₹{amount.toLocaleString('en-IN')}</h1>
+            <h1 className="text-3xl font-extrabold mt-1">{formatCurrency(amount, currency)}</h1>
 
             <div className="mt-4 pt-3 border-t border-emerald-400/30 flex items-center justify-center gap-3">
               <div className="flex items-center gap-1.5 text-xs font-semibold">
@@ -287,7 +290,7 @@ export const SettleUpModal: React.FC<SettleUpModalProps> = ({
                 <div>
                   <h4 className="text-xs font-bold text-blue-950">Desktop Mode Detected</h4>
                   <p className="text-[11px] text-blue-800 leading-snug mt-0.5">
-                    Open <strong>GPay</strong>, <strong>PhonePe</strong>, or <strong>Paytm</strong> on your phone and scan the QR code below to pay ₹{amount.toLocaleString('en-IN')}.
+                    Open <strong>GPay</strong>, <strong>PhonePe</strong>, or <strong>Paytm</strong> on your phone and scan the QR code below to pay {formatCurrency(amount, currency)}.
                   </p>
                 </div>
               </div>

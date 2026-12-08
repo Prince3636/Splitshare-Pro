@@ -510,4 +510,12 @@ describe('Phase 2 Audit: Calculation Correctness & Mathematical Invariants', () 
     expect(afterDelete.netBalances['B']).toBe(100);
     expect(afterDelete.netBalances['C']).toBe(-50);
   });
+
+  it('preserves minus sign for negative balances and supports group currency symbols in formatCurrency', () => {
+    expect(formatCurrency(-250, '₹')).toBe('-₹250');
+    expect(formatCurrency(-42.5, '$')).toBe('-$42.50');
+    expect(formatCurrency(-0.001, '₹')).toBe('₹0');
+    expect(formatCurrency(0, '€')).toBe('€0');
+    expect(formatCurrency(1200, '$')).toBe('$1,200');
+  });
 });

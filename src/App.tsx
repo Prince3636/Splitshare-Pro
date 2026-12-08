@@ -576,6 +576,7 @@ export const App: React.FC = () => {
               }}
               amount={settleData.amount}
               groupName={activeSelectedGroup?.name || 'Group'}
+              currency={activeSelectedGroup?.currency || '₹'}
               onConfirmSettlement={(settlement) => {
                 haptics.success();
                 recordSettlement({
@@ -593,6 +594,11 @@ export const App: React.FC = () => {
               onClose={() => setDisputeData({ ...disputeData, isOpen: false })}
               expense={disputeData.expense}
               currentUser={currentUser}
+              currency={
+                groups.find((g) => g.id === disputeData.expense?.groupId)?.currency ||
+                activeSelectedGroup?.currency ||
+                '₹'
+              }
               onDispute={handleDisputeSubmit}
             />
           )}
