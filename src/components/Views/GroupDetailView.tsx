@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Group, Member, Expense, Settlement, KittyContribution, KittyExpense, ChatMessage } from '../../types';
 import { calculateBalances } from '../../utils/debtSimplifier';
 import { formatCurrency, formatRelativeDate, CATEGORY_DETAILS } from '../../utils/formatters';
+import { paginateItems, EXPENSES_PAGE_SIZE } from '../../utils/pagination';
 import { formatForeignExpense } from '../../utils/currencies';
 import { haptics } from '../../utils/haptics';
 import { showToast, showConfirm } from '../../utils/feedback';
@@ -98,14 +99,25 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [sortBy, setSortBy] = useState<'newest' | 'highest'>('newest');
+  const [expenseLimit, setExpenseLimit] = useState(EXPENSES_PAGE_SIZE);
+
+  React.useEffect(() => {
+    setExpenseLimit(EXPENSES_PAGE_SIZE);
+  }, [group.id, searchQuery, selectedCategory, sortBy]);
 
   // Chat state
   const [chatText, setChatText] = useState('');
   const [chatMedia, setChatMedia] = useState<string | null>(null);
 
-  // Filter for this group
-  const groupExpenses = expenses.filter((e) => e.groupId === group.id);
-  const groupSettlements = settlements.filter((s) => s.groupId === group.id);
+  // Filter for this group (memoized so calculateBalances skips redundant work on unrelated re-renders)
+  const groupExpenses = React.useMemo(
+    () => expenses.filter((e) => e.groupId === group.id),
+    [expenses, group.id]
+  );
+  const groupSettlements = React.useMemo(
+    () => settlements.filter((s) => s.groupId === group.id),
+    [settlements, group.id]
+  );
   const groupKittyContr = kittyContributions.filter((k) => k.groupId === group.id);
   const groupKittyExp = kittyExpenses.filter((ke) => ke.groupId === group.id);
   const groupMessages = messages.filter((m) => m.groupId === group.id);
@@ -154,13 +166,12 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
   };
 
   // Group members list
-  const memberIds = group.members.map((m) => m.id);
+  const memberIds = React.useMemo(() => group.members.map((m) => m.id), [group.members]);
 
-  // Calculate balances & simplified debts
-  const { netBalances, simplifiedDebts } = calculateBalances(
-    memberIds,
-    groupExpenses,
-    groupSettlements
+  // Calculate balances & simplified debts (memoized)
+  const { netBalances, simplifiedDebts } = React.useMemo(
+    () => calculateBalances(memberIds, groupExpenses, groupSettlements),
+    [memberIds, groupExpenses, groupSettlements]
   );
 
   // Calculate Kitty metrics
@@ -208,6 +219,9 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
       return new Date(b.date).getTime() - new Date(a.date).getTime();
     });
   }, [groupExpenses, searchQuery, selectedCategory, sortBy]);
+
+  const { items: visibleExpenses, hasMore: hasMoreExpenses, remainingCount: remainingExpensesCount } =
+    React.useMemo(() => paginateItems(filteredExpenses, expenseLimit), [filteredExpenses, expenseLimit]);
 
   const handleCopySummary = async () => {
     const summary = generateGroupWhatsAppSummary({
@@ -558,7 +572,8 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                 </button>
               </div>
             ) : (
-              filteredExpenses.map((expense) => {
+              <>
+                {visibleExpenses.map((expense) => {
                 const payer = getMemberOrFormer(expense.paidById);
                 const cat = CATEGORY_DETAILS[expense.category] || CATEGORY_DETAILS.other;
                 const isPaidByMe = expense.paidById === currentUser.id;
@@ -739,7 +754,17 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                     )}
                   </div>
                 );
-              })
+                })}
+                {hasMoreExpenses && (
+                  <button
+                    type="button"
+                    onClick={() => setExpenseLimit((prev) => prev + EXPENSES_PAGE_SIZE)}
+                    className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 shadow-xs transition-colors"
+                  >
+                    Load more ({remainingExpensesCount} remaining)
+                  </button>
+                )}
+              </>
             )}
           </div>
         )}
