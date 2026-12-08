@@ -836,8 +836,8 @@ app.post('/api/expenses', requireAuth, (req: AuthenticatedRequest, res: Response
   const callerId = req.user!.id;
 
   const totalAmount = Number(expenseData.amount);
-  if (!totalAmount || totalAmount <= 0) {
-    return res.status(400).json({ success: false, error: 'Valid positive expense amount is required.' });
+  if (!Number.isFinite(totalAmount) || totalAmount <= 0) {
+    return res.status(400).json({ success: false, error: 'Valid positive finite expense amount is required.' });
   }
 
   const group = (db.groups || []).find((g: any) => g.id === expenseData.groupId);
@@ -851,13 +851,40 @@ app.post('/api/expenses', requireAuth, (req: AuthenticatedRequest, res: Response
     return res.status(400).json({ success: false, error: 'Selected payer must be a member of this group.' });
   }
 
-  // Split-sum verification
+  // Split-sum & non-negative verification (exact integer paise)
   if (Array.isArray(expenseData.splits) && expenseData.splits.length > 0) {
-    const sumSplits = expenseData.splits.reduce((acc: number, s: any) => acc + Number(s.amount || 0), 0);
-    if (Math.abs(sumSplits - totalAmount) > 0.05) {
+    let sumSplitsPaise = 0;
+    for (const s of expenseData.splits) {
+      const sAmt = Number(s?.amount);
+      if (!Number.isFinite(sAmt) || sAmt < 0) {
+        return res.status(400).json({
+          success: false,
+          error: 'Individual split amounts cannot be negative or invalid.',
+        });
+      }
+      if (s?.percentage !== undefined) {
+        const sPct = Number(s.percentage);
+        if (!Number.isFinite(sPct) || sPct < 0) {
+          return res.status(400).json({
+            success: false,
+            error: 'Individual split percentages cannot be negative.',
+          });
+        }
+      }
+      if (!s?.memberId || !(group.members || []).some((m: any) => m.id === s.memberId)) {
+        return res.status(400).json({
+          success: false,
+          error: 'All split participants must be members of this group.',
+        });
+      }
+      sumSplitsPaise += Math.round(sAmt * 100);
+    }
+
+    const totalPaise = Math.round(totalAmount * 100);
+    if (Math.abs(sumSplitsPaise - totalPaise) > 1) {
       return res.status(400).json({
         success: false,
-        error: `Sum of splits (₹${sumSplits.toFixed(2)}) must match total amount (₹${totalAmount.toFixed(2)}).`,
+        error: `Sum of splits (₹${(sumSplitsPaise / 100).toFixed(2)}) must match total amount (₹${totalAmount.toFixed(2)}).`,
       });
     }
   }

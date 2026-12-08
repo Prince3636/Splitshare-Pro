@@ -82,19 +82,25 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
       setCustomRateStr('');
       setShowRateEdit(false);
       
-      // Default equal percentages
-      const defaultPct = (100 / group.members.length).toFixed(1);
+      // Default equal percentages summing to exactly 100.0%
       const initialPcts: Record<string, string> = {};
-      group.members.forEach((m) => {
-        initialPcts[m.id] = defaultPct;
-      });
+      if (group.members.length > 0) {
+        const basePct = Math.floor((1000 / group.members.length)) / 10;
+        let allocatedPct = 0;
+        group.members.forEach((m, idx) => {
+          const isLast = idx === group.members.length - 1;
+          const pct = isLast ? Math.round((100 - allocatedPct) * 10) / 10 : basePct;
+          allocatedPct += pct;
+          initialPcts[m.id] = pct.toFixed(1);
+        });
+      }
       setPercentages(initialPcts);
     }
   }, [isOpen, group, currentUser]);
 
   if (!isOpen) return null;
 
-  const rawEnteredAmount = parseFloat(amountStr) || 0;
+  const rawEnteredAmount = Number.isFinite(parseFloat(amountStr)) ? parseFloat(amountStr) : 0;
   const convertedInrAmount = currency === 'INR'
     ? rawEnteredAmount
     : convertToINR(rawEnteredAmount, currency, activeRate);
@@ -103,42 +109,45 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
   let computedSplits: SplitItem[] = [];
   let validationError: string | null = null;
 
-  if (splitType === 'EQUAL') {
+  if (!Number.isFinite(rawEnteredAmount) || !Number.isFinite(convertedInrAmount)) {
+    validationError = 'Please enter a finite numeric amount';
+  } else if (splitType === 'EQUAL') {
     if (selectedMemberIds.length === 0) {
       validationError = 'Select at least one member to split with';
     } else if (convertedInrAmount > 0) {
-      const sharePerPerson = Math.round((convertedInrAmount / selectedMemberIds.length) * 100) / 100;
-      let allocated = 0;
-      computedSplits = selectedMemberIds.map((mId, index) => {
-        const isLast = index === selectedMemberIds.length - 1;
-        const finalShare = isLast
-          ? Math.round((convertedInrAmount - allocated) * 100) / 100
-          : sharePerPerson;
-        allocated += finalShare;
-        return {
-          memberId: mId,
-          amount: finalShare,
-        };
-      });
+      const totalPaise = Math.round(convertedInrAmount * 100);
+      const count = selectedMemberIds.length;
+      const basePaise = Math.floor(totalPaise / count);
+      const remainderPaise = totalPaise - basePaise * count;
+      computedSplits = selectedMemberIds.map((mId, index) => ({
+        memberId: mId,
+        amount: (basePaise + (index === count - 1 ? remainderPaise : 0)) / 100,
+      }));
     }
   } else if (splitType === 'EXACT') {
-    let sumExactEntered = 0;
+    let sumExactPaise = 0;
+    let hasNegativeExact = false;
     group.members.forEach((m) => {
       const amt = parseFloat(exactAmounts[m.id] || '0') || 0;
-      sumExactEntered += amt;
+      if (!Number.isFinite(amt) || amt < 0) hasNegativeExact = true;
+      sumExactPaise += Math.round(amt * 100);
     });
 
-    const diff = Math.round((rawEnteredAmount - sumExactEntered) * 100) / 100;
-    if (Math.abs(diff) > 0.01) {
-      validationError = diff > 0 
-        ? `${currConfig.symbol}${diff.toFixed(2)} remaining to assign` 
+    const totalEnteredPaise = Math.round(rawEnteredAmount * 100);
+    const diffPaise = totalEnteredPaise - sumExactPaise;
+    if (hasNegativeExact) {
+      validationError = 'Split amounts cannot be negative';
+    } else if (diffPaise !== 0) {
+      const diff = diffPaise / 100;
+      validationError = diff > 0
+        ? `${currConfig.symbol}${diff.toFixed(2)} remaining to assign`
         : `Overallocated by ${currConfig.symbol}${Math.abs(diff).toFixed(2)}`;
     } else {
       let allocated = 0;
       computedSplits = group.members.map((m, index) => {
         const enteredVal = parseFloat(exactAmounts[m.id] || '0') || 0;
         const inrShare = currency === 'INR'
-          ? enteredVal
+          ? Math.round(enteredVal * 100) / 100
           : (index === group.members.length - 1
               ? Math.round((convertedInrAmount - allocated) * 100) / 100
               : Math.round(enteredVal * activeRate * 100) / 100);
@@ -151,13 +160,17 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     }
   } else if (splitType === 'PERCENTAGE') {
     let sumPct = 0;
+    let hasNegativePct = false;
     group.members.forEach((m) => {
       const p = parseFloat(percentages[m.id] || '0') || 0;
+      if (!Number.isFinite(p) || p < 0) hasNegativePct = true;
       sumPct += p;
     });
 
     const diffPct = Math.round((100 - sumPct) * 10) / 10;
-    if (Math.abs(diffPct) > 0.05) {
+    if (hasNegativePct) {
+      validationError = 'Percentages cannot be negative';
+    } else if (Math.abs(diffPct) > 0.05) {
       validationError = `Percentages must equal 100% (currently ${sumPct.toFixed(1)}%)`;
     } else {
       let allocated = 0;
@@ -556,6 +569,8 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                       </span>
                       <input
                         type="number"
+                        min="0"
+                        step="0.01"
                         placeholder="0"
                         value={exactAmounts[m.id] || ''}
                         onChange={(e) =>
@@ -597,6 +612,9 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                         <div className="relative w-20">
                           <input
                             type="number"
+                            min="0"
+                            max="100"
+                            step="0.1"
                             placeholder="0"
                             value={percentages[m.id] || ''}
                             onChange={(e) =>
