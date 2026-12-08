@@ -26,11 +26,36 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
   const [description, setDescription] = useState('');
   const [targetBudgetStr, setTargetBudgetStr] = useState('');
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([currentUser.id]);
+  const [localMembers, setLocalMembers] = useState<Member[]>([]);
 
   // Inline Add New Member state
   const [showAddFriend, setShowAddFriend] = useState(false);
   const [friendName, setFriendName] = useState('');
   const [friendUpi, setFriendUpi] = useState('');
+
+  React.useEffect(() => {
+    if (isOpen) {
+      setName('');
+      setEmoji('🏖️');
+      setDescription('');
+      setTargetBudgetStr('');
+      setSelectedMemberIds([currentUser.id]);
+      setLocalMembers([]);
+      setShowAddFriend(false);
+      setFriendName('');
+      setFriendUpi('');
+    }
+  }, [isOpen, currentUser.id]);
+
+  const combinedMembers = React.useMemo(() => {
+    const map = new Map<string, Member>();
+    [currentUser, ...allMembers, ...localMembers].forEach((m) => {
+      if (m && m.id && !map.has(m.id)) {
+        map.set(m.id, m);
+      }
+    });
+    return Array.from(map.values());
+  }, [currentUser, allMembers, localMembers]);
 
   if (!isOpen) return null;
 
@@ -45,8 +70,9 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
       upiId: friendUpi.trim() || undefined,
     });
 
-    // Auto-select the newly added friend
-    setSelectedMemberIds((prev) => [...prev, created.id]);
+    // Store newly created friend locally and auto-select them so handleSubmit includes them
+    setLocalMembers((prev) => [...prev, created]);
+    setSelectedMemberIds((prev) => (prev.includes(created.id) ? prev : [...prev, created.id]));
     setFriendName('');
     setFriendUpi('');
     setShowAddFriend(false);
@@ -63,7 +89,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
       return;
     }
 
-    const members = allMembers.filter((m) => selectedMemberIds.includes(m.id));
+    const members = combinedMembers.filter((m) => selectedMemberIds.includes(m.id));
     const targetBudget = parseFloat(targetBudgetStr) || undefined;
 
     onCreateGroup({
@@ -212,7 +238,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
 
             {/* List of members to toggle */}
             <div className="grid grid-cols-2 gap-2 max-h-48 overflow-y-auto">
-              {allMembers.map((m) => {
+              {combinedMembers.map((m) => {
                 const isSelected = selectedMemberIds.includes(m.id);
                 return (
                   <button
@@ -248,7 +274,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
               })}
             </div>
 
-            {allMembers.length <= 1 && !showAddFriend && (
+            {combinedMembers.length <= 1 && !showAddFriend && (
               <div className="text-center py-3 bg-slate-50 border border-dashed border-slate-200 rounded-xl mt-1">
                 <p className="text-xs text-slate-500">No friends added yet!</p>
                 <button

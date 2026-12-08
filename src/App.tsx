@@ -215,6 +215,34 @@ export const App: React.FC = () => {
     respondToApproval(expenseId, currentUser.id, 'DISPUTED', note);
   };
 
+  // Deduplicated directory of all known members across user's groups and local accounts
+  const allKnownMembers = React.useMemo<Member[]>(() => {
+    const map = new Map<string, Member>();
+    if (currentUser) map.set(currentUser.id, currentUser);
+    accounts.forEach((a) => {
+      if (!map.has(a.id)) {
+        map.set(a.id, {
+          id: a.id,
+          name: a.name,
+          avatar: a.avatar,
+          color: '#10b981',
+          email: a.email,
+          upiId: a.upiId,
+          upiAccounts: a.upiAccounts,
+          phone: a.phone,
+        });
+      }
+    });
+    groups.forEach((g) => {
+      (g.members || []).forEach((m) => {
+        if (m && m.id && !map.has(m.id)) {
+          map.set(m.id, m);
+        }
+      });
+    });
+    return Array.from(map.values());
+  }, [currentUser, accounts, groups]);
+
   // Keep selectedGroup synced with store updates
   const activeSelectedGroup = selectedGroup
     ? groups.find((g) => g.id === selectedGroup.id) || null
@@ -334,7 +362,7 @@ export const App: React.FC = () => {
             {activeTab === 'approvals' && (
               <ApprovalsView
                 currentUser={currentUser}
-                allMembers={currentUser ? [currentUser] : []}
+                allMembers={allKnownMembers}
                 groups={groups}
                 expenses={expenses}
                 onAcceptApproval={handleAcceptApproval}
@@ -349,7 +377,7 @@ export const App: React.FC = () => {
                 kittyContributions={kittyContributions}
                 kittyExpenses={kittyExpenses}
                 groups={groups}
-                allMembers={currentUser ? [currentUser] : []}
+                allMembers={allKnownMembers}
               />
             )}
 
@@ -439,15 +467,7 @@ export const App: React.FC = () => {
           <CreateGroupModal
             isOpen={isCreateGroupOpen}
             onClose={() => setIsCreateGroupOpen(false)}
-            allMembers={accounts.map((a) => ({
-              id: a.id,
-              name: a.name,
-              avatar: a.avatar,
-              color: '#10b981',
-              email: a.email,
-              upiId: a.upiId,
-              phone: a.phone,
-            }))}
+            allMembers={allKnownMembers}
             currentUser={currentUser}
             onAddMember={(newM) => {
               // Create local group member without resetting the active logged-in user
